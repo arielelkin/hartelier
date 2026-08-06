@@ -38,7 +38,7 @@ onMounted(async()=>{rebuild();await nextTick();start()})
 <template>
   <main class="studio">
     <aside class="library" aria-label="Generator library">
-      <div class="brand"><span>Hartleaps</span><small>geometry studio</small></div>
+      <div class="brand"><span>Hartelier</span><small>geometry studio</small></div>
       <nav v-for="[family, items] in grouped" :key="family"><h2>{{ family }}</h2><button v-for="generator in items" :key="generator.id" class="nav-item" :class="{ selected: activeId === generator.id }" @click="activeId = generator.id">{{ generator.title }}</button></nav>
       <footer>10 original visualisers<br>+ field laboratory</footer>
     </aside>

@@ -4,7 +4,7 @@ const generators=['Twisted Torus','Catenary Arch','Cylinder Relief','Fractal Pol
 
 test('every translated visualiser renders and exports through the shared studio',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));await page.goto('/')
-  await expect(page.getByText('Hartleaps',{exact:true})).toBeVisible()
+  await expect(page.getByText('Hartelier',{exact:true})).toBeVisible()
   await expect(page.locator('canvas')).toBeVisible()
   for(const title of generators){await page.getByRole('button',{name:title,exact:true}).click();await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();await expect(page.getByLabel('Geometry inspection')).toContainText('Triangles');await expect(page.locator('.error')).toHaveCount(0)}
   expect(errors).toEqual([])
