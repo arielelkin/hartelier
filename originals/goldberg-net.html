@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stretched Goldberg Net</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --accent: #38bdf8;
+            --text: #f8fafc;
+            --border: #334155;
+            --svg-bg: #f1f5f9;
+        }
+
+        body, html { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background-color: var(--bg-color); color: var(--text); user-select: none; }
+        #container { display: flex; height: 100vh; width: 100vw; flex-direction: row; }
+        @media (max-width: 800px) { #container { flex-direction: column; } }
+        #controls { width: 320px; background: var(--panel-bg); padding: 20px; overflow-y: auto; box-shadow: 2px 0 15px rgba(0,0,0,0.5); z-index: 100; flex-shrink: 0; display: flex; flex-direction: column; gap: 15px; }
+        @media (max-width: 800px) { #controls { width: 100%; height: 40%; padding: 15px; box-sizing: border-box; } }
+        .resizer { width: 8px; background: var(--border); cursor: col-resize; display: flex; align-items: center; justify-content: center; transition: background 0.2s; flex-shrink: 0; z-index: 150; }
+        .resizer:hover { background: #475569; }
+        .resizer::after { content: '||'; color: #94a3b8; font-size: 10px; }
+        @media (max-width: 800px) { .resizer { width: 100%; height: 8px; cursor: row-resize; } .resizer::after { content: '='; } }
+        #display3d { flex-grow: 1; min-width: 100px; min-height: 100px; position: relative; touch-action: none; overflow: hidden; background: linear-gradient(135deg, #0f172a 0%, #1e1e3f 100%); }
+        #display2d { flex-grow: 1; min-width: 100px; min-height: 100px; background: var(--svg-bg); position: relative; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 20px; box-sizing: border-box; }
+        h2 { margin: 0; font-size: 1.3rem; color: var(--accent); }
+        .control-group { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+        label { font-size: 0.85rem; color: #cbd5e1; display: flex; justify-content: space-between; }
+        input[type="range"] { width: 100%; cursor: pointer; accent-color: var(--accent); }
+        #downloadBtn { width: 100%; background: #e11d48; color: white; font-weight: bold; padding: 12px; margin-top: auto; border: none; border-radius: 6px; font-size: 0.9rem; cursor: pointer; transition: background 0.2s; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2); }
+        #downloadBtn:hover { background: #be123c; }
+        .hint { font-size: 0.75rem; color: #94a3b8; text-align: center; font-style: italic; }
+        #svgContainer { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        svg { filter: drop-shadow(0px 10px 15px rgba(0,0,0,0.1)); max-width: 100%; max-height: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <div id="controls">
+        <h2>Stretched Goldberg Net</h2>
+        <div class="control-group">
+            <label>Order (n): <span id="nVal">1</span></label>
+            <input type="range" id="sliderN" min="0" max="3" step="1" value="1">
+            <span class="hint">0=Dodecahedron, 1=Buckyball format</span>
+        </div>
+        <div class="control-group">
+            <label>Scale X: <span id="xVal">1.0</span></label>
+            <input type="range" id="sliderX" min="0.1" max="3.0" step="0.1" value="1.0">
+        </div>
+        <div class="control-group">
+            <label>Scale Y: <span id="yVal">1.0</span></label>
+            <input type="range" id="sliderY" min="0.1" max="3.0" step="0.1" value="1.0">
+        </div>
+        <div class="control-group">
+            <label>Scale Z: <span id="zVal">1.0</span></label>
+            <input type="range" id="sliderZ" min="0.1" max="3.0" step="0.1" value="1.0">
+        </div>
+        <div class="control-group">
+            <label>Z Clip Plane: <span id="clipVal">0.00</span></label>
+            <input type="range" id="sliderClip" min="-2" max="2" step="0.05" value="0">
+        </div>
+        <button id="downloadBtn">DOWNLOAD SVG NET</button>
+        <p class="hint">3D: Drag rotate | Scroll/Pinch zoom</p>
+    </div>
+
+    <div class="resizer" id="resizer1"></div>
+    <div id="display3d"></div>
+    <div class="resizer" id="resizer2"></div>
+    <div id="display2d"><div id="svgContainer"></div></div>
+</div>
+
+<script>
+let scene, camera, renderer, polyGroup;
+const display3d = document.getElementById('display3d');
+let rotationQuaternion = new THREE.Quaternion();
+let isDragging = false, previousMouse = { x: 0, y: 0 }, targetZoom = 5;
+
+let clippedPolys3D = [];
+let placedFaces2D = [];
+let foldEdges3D = [];
+let lastClipZ = -2;
+
+function init() {
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(45, display3d.clientWidth / display3d.clientHeight, 0.1, 1000);
+    camera.position.z = 5;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(display3d.clientWidth, display3d.clientHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    display3d.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const mainLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    mainLight.position.set(10, 20, 15);
+    scene.add(mainLight);
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
+    fillLight.position.set(-10, -10, -10);
+    scene.add(fillLight);
+
+    polyGroup = new THREE.Group();
+    scene.add(polyGroup);
+
+    setupUI();
+    updateModel();
+    animate();
+}
+
+/**
+ * 3D GEOMETRY PIPELINE
+ */
+function updateModel() {
+    let n = parseInt(document.getElementById('sliderN').value);
+    let sx = parseFloat(document.getElementById('sliderX').value);
+    let sy = parseFloat(document.getElementById('sliderY').value);
+    let sz = parseFloat(document.getElementById('sliderZ').value);
+
+    // Create Base Icosahedron
+    let ico = new THREE.IcosahedronGeometry(1, n).toNonIndexed();
+    let pos = ico.attributes.position;
+    
+    let vMap = new Map();
+    let uniqueV = [];
+    let tris = [];
+    
+    for(let i=0; i<pos.count; i+=3) {
+        let t = [];
+        for(let j=0; j<3; j++) {
+            let v = new THREE.Vector3(pos.getX(i+j), pos.getY(i+j), pos.getZ(i+j));
+            let key = `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`;
+            if(!vMap.has(key)) { vMap.set(key, v); uniqueV.push(v); }
+            t.push(vMap.get(key));
+        }
+
+        // Exact dual via Tangent Plane intersections (Guarantees strictly planar faces!)
+        let v1 = t[0], v2 = t[1], v3 = t[2];
+        let cross1 = new THREE.Vector3().crossVectors(v2, v3);
+        let cross2 = new THREE.Vector3().crossVectors(v3, v1);
+        let cross3 = new THREE.Vector3().crossVectors(v1, v2);
+        let det = v1.dot(cross1);
+
+        let dualVertex = new THREE.Vector3();
+        if (Math.abs(det) > 1e-6) dualVertex.add(cross1).add(cross2).add(cross3).divideScalar(det);
+        tris.push({ v0: t[0], v1: t[1], v2: t[2], dualVertex: dualVertex });
+    }
+
+    // Connect Duals into Polygons (Pentagons & Hexagons)
+    let basePolys = [];
+    for(let v of uniqueV) {
+        let adjTris = tris.filter(t => t.v0 === v || t.v1 === v || t.v2 === v);
+        if(adjTris.length < 3) continue;
+
+        let normal = v.clone().normalize();
+        let u = new THREE.Vector3(1,0,0);
+        if(Math.abs(normal.x) > 0.9) u.set(0,1,0);
+        u.cross(normal).normalize();
+        let w = new THREE.Vector3().crossVectors(normal, u);
+
+        adjTris.forEach(t => {
+            let dir = new THREE.Vector3().subVectors(t.dualVertex, v).normalize();
+            t.angle = Math.atan2(dir.dot(w), dir.dot(u));
+        });
+        adjTris.sort((a,b) => a.angle - b.angle);
+
+        let facePts = adjTris.map(t => t.dualVertex);
+        
+        // Ensure winding is consistent facing outwards
+        let e1 = new THREE.Vector3().subVectors(facePts[1], facePts[0]);
+        let e2 = new THREE.Vector3().subVectors(facePts[2], facePts[1]);
+        if(new THREE.Vector3().crossVectors(e1, e2).dot(normal) < 0) facePts.reverse();
+        
+        basePolys.push(facePts.map(p => p.clone()));
+    }
+
+    // Apply Non-Uniform Scale (affine transforms perfectly preserve planar polygons)
+    let minZ = Infinity, maxZ = -Infinity;
+    basePolys.forEach(poly => {
+        poly.forEach(pt => {
+            pt.x *= sx; pt.y *= sy; pt.z *= sz;
+            if(pt.z < minZ) minZ = pt.z;
+            if(pt.z > maxZ) maxZ = pt.z;
+        });
+    });
+
+    let clipSlider = document.getElementById('sliderClip');
+    clipSlider.min = minZ; clipSlider.max = maxZ;
+    lastClipZ = Math.max(minZ, Math.min(maxZ, lastClipZ));
+    clipSlider.value = lastClipZ;
+    document.getElementById('clipVal').innerText = lastClipZ.toFixed(2);
+
+    // Apply Z-Clipping 
+    clippedPolys3D = [];
+    basePolys.forEach(poly => {
+        let clipped = clipPolygonAgainstZ(poly, lastClipZ);
+        if(clipped && clipped.length >= 3) clippedPolys3D.push(clipped);
+    });
+
+    render3D();
+    calculateNet();
+}
+
+function intersectZ(p1, p2, z) {
+    let t = (z - p1.z) / (p2.z - p1.z);
+    return new THREE.Vector3(p1.x + t*(p2.x - p1.x), p1.y + t*(p2.y - p1.y), z);
+}
+
+function clipPolygonAgainstZ(poly, zClip) {
+    let out = [];
+    for (let i = 0; i < poly.length; i++) {
+        let cur = poly[i];
+        let next = poly[(i + 1) % poly.length];
+        let inCur = cur.z >= zClip;
+        let inNext = next.z >= zClip;
+
+        if (inCur
+ && inNext) out.push(next);
+        else if (inCur && !inNext) out.push(intersectZ(cur, next, zClip));
+        else if (!inCur && inNext) { out.push(intersectZ(cur, next, zClip)); out.push(next); }
+    }
+    
+    let cleaned = [];
+    for (let i = 0; i < out.length; i++) {
+        let nextI = (i + 1) % out.length;
+        if (out[i].distanceTo(out[nextI]) > 1e-4) cleaned.push(out[i]);
+    }
+    return cleaned.length >= 3 ? cleaned : null;
+}
+
+function render3D() {
+    polyGroup.clear();
+    const material = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, metalness: 0.2, roughness: 0.3, clearcoat: 0.8, flatShading: true, side: THREE.DoubleSide });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 2 });
+
+    clippedPolys3D.forEach(poly => {
+        // Fan triangulation strictly for rendering the 3D planar polygons
+        let geo = new THREE.BufferGeometry();
+        let pts = [];
+        for(let j=1; j<poly.length-1; j++) pts.push(poly[0], poly[j], poly[j+1]);
+        geo.setFromPoints(pts);
+        geo.computeVertexNormals();
+        polyGroup.add(new THREE.Mesh(geo, material));
+
+        // Draw only the true polygon border (no internal lines!)
+        let borderPts = [...poly, poly[0]];
+        let lineGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+        polyGroup.add(new THREE.Line(lineGeo, lineMat));
+    });
+}
+
+/**
+ * 2D NET LOGIC
+ */
+// Flatten 3D planar polygon into 2D preserving relative side lengths perfectly
+function getLocal2D(pts3D) {
+    let p0 = pts3D[0], p1 = pts3D[1];
+    let vecX = new THREE.Vector3().subVectors(p1, p0).normalize();
+    let vecY = new THREE.Vector3();
+    let normal = new THREE.Vector3();
+    
+    for(let i=2; i<pts3D.length; i++) {
+        let temp = new THREE.Vector3().subVectors(pts3D[i], p0);
+        normal.crossVectors(vecX, temp);
+        if(normal.lengthSq() > 1e-4) {
+            normal.normalize();
+            vecY.crossVectors(normal, vecX).normalize();
+            break;
+        }
+    }
+    if(normal.lengthSq() <= 1e-4) vecY.set(0,1,0); // safety fallback
+
+    return pts3D.map(pt => {
+        let diff = new THREE.Vector3().subVectors(pt, p0);
+        return { x: diff.dot(vecX), y: diff.dot(vecY) };
+    });
+}
+
+function pointInPolygon(pt, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        let xi = poly[i].x, yi = poly[i].y;
+        let xj = poly[j].x, yj = poly[j].y;
+        let intersect = ((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function shrinkPolygon(poly, factor) {
+    let cx = 0, cy = 0;
+    poly.forEach(p => { cx += p.x; cy += p.y; });
+    cx /= poly.length; cy /= poly.length;
+    return poly.map(p => ({ x: cx + factor * (p.x - cx), y: cy + factor * (p.y - cy) }));
+}
+
+function edgesIntersectStrict(a, b, c, d) {
+    let cp1 = (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x);
+    let cp2 = (b.x-a.x)*(d.y-a.y) - (b.y-a.y)*(d.x-a.x);
+    let cp3 = (d.x-c.x)*(a.y-c.y) - (d.y-c.y)*(a.x-c.x);
+    let cp4 = (d.x-c.x)*(b.y-c.y) - (d.y-c.y)*(b.x-c.x);
+    return (cp1 * cp2 < -1e-5 && cp3 * cp4 < -1e-5);
+}
+
+function overlapsAny(cand2D) {
+    let sCand = shrinkPolygon(cand2D, 0.98); 
+    let cCand = {x:0, y:0}; sCand.forEach(p=>{cCand.x+=p.x; cCand.y+=p.y;}); cCand.x/=sCand.length; cCand.y/=sCand.length;
+
+    for (let pt of placedFaces2D) {
+        let sPlaced = shrinkPolygon(pt.pts2D, 0.98);
+        for(let i=0; i<sCand.length; i++) {
+            let a = sCand[i], b = sCand[(i+1)%sCand.length];
+            for(let j=0; j<sPlaced.length; j++) {
+                let c = sPlaced[j], d = sPlaced[(j+1)%sPlaced.length];
+                if(edgesIntersectStrict(a, b, c, d)) return true;
+            }
+        }
+        if(pointInPolygon(cCand, sPlaced)) return true;
+        
+        let cPlaced = {x:0, y:0}; sPlaced.forEach(p=>{cPlaced.x+=p.x; cPlaced.y+=p.y;}); cPlaced.x/=sPlaced.length; cPlaced.y/=sPlaced.length;
+        if(pointInPolygon(cPlaced, sCand)) return true;
+    }
+    return false;
+}
+
+function calculateNet() {
+    placedFaces2D = [];
+    foldEdges3D = [];
+    let adjacency = Array.from({length: clippedPolys3D.length}, () => []);
+    
+    // Find shared edges via 3D distance
+    for(let i=0; i<clippedPolys3D.length; i++) {
+        for(let j=i+1; j<clippedPolys3D.length; j++) {
+            let polyA = clippedPolys3D[i];
+            let polyB = clippedPolys3D[j];
+            for(let a=0; a<polyA.length; a++) {
+                let aNext = (a+1)%polyA.length;
+                for(let b=0; b<polyB.length; b++) {
+                    let bNext = (b+1)%polyB.length;
+                    if(polyA[a].distanceTo(polyB[bNext]) < 1e-3 && polyA[aNext].distanceTo(polyB[b]) < 1e-3) {
+                        adjacency[i].push({ neighbor: j, a1: a, a2: aNext, b1: bNext, b2: b });
+                        adjacency[j].push({ neighbor: i, a1: b, a2: bNext, b1: aNext, b2: a });
+                    }
+                }
+            }
+        }
+    }
+
+    let visited = new Set();
+    let components = [];
+
+    // Calculate centroids to sort faces by Z (highest first)
+    let faceCentroidsZ = clippedPolys3D.map(poly => {
+        let sumZ = 0;
+        poly.forEach(p => sumZ += p.z);
+        return sumZ / poly.length;
+    });
+
+    let sortedIndices = Array.from({length: clippedPolys3D.length}, (_, i) => i)
+                             .sort((a, b) => faceCentroidsZ[b] - faceCentroidsZ[a]);
+
+    for(let i of sortedIndices) {
+        if(visited.has(i)) continue;
+        
+        let comp = [];
+        let local2D = getLocal2D(clippedPolys3D[i]);
+        placedFaces2D.push({ index: i, pts2D: local2D });
+        comp.push(i);
+        visited.add(i);
+        
+        let pq = [];
+        adjacency[i].forEach(adj => pq.push({ from: i, ...adj }));
+
+        while(pq.length > 0) {
+            let curr = pq.shift(); 
+            let fromIdx = curr.from, toIdx = curr.neighbor;
+            
+            if(visited.has(toIdx)) continue;
+            
+            let G_A = placedFaces2D.find(p => p.index === fromIdx).pts2D[curr.a1];
+            let G_B = placedFaces2D.find(p => p.index === fromIdx).pts2D[curr.a2];
+            
+            let local_to = getLocal2D(clippedPolys3D[toIdx]);
+            let L_A = local_to[curr.b1];
+            let L_B = local_to[curr.b2];
+            
+            // Affine Transform to rigidly place the polygon OUTWARD
+            let U_global = { x: G_A.x - G_B.x, y: G_A.y - G_B.y };
+            let V_global = { x: -U_global.y, y: U_global.x };
+            let U_local = { x: L_A.x - L_B.x, y: L_A.y - L_B.y };
+            let V_local = { x: -U_local.y, y: U_local.x };
+            let lenSq = U_local.x * U_local.x + U_local.y * U_local.y;
+            if(lenSq < 1e-6) lenSq = 1e-6;
+            
+            let globalB = local_to.map(pt => {
+                let diff = { x: pt.x - L_B.x, y: pt.y - L_B.y };
+                let alpha = (diff.x * U_local.x + diff.y * U_local.y) / lenSq;
+                let beta  = (diff.x * V_local.x + diff.y * V_local.y) / lenSq;
+                return {
+                    x: G_B.x + alpha * U_global.x + beta * V_global.x, // FIXED: + beta instead of - beta to unfold outward!
+                    y: G_B.y + alpha * U_global.y + beta * V_global.y
+                };
+            });
+            
+            if(!overlapsAny(globalB)) {
+                placedFaces2D.push({ index: toIdx, pts2D: globalB });
+                comp.push(toIdx);
+                visited.add(toIdx);
+                foldEdges3D.push(new THREE.Vector3().addVectors(clippedPolys3D[fromIdx][curr.a1], clippedPolys3D[fromIdx][curr.a2]).multiplyScalar(0.5));
+                
+                adjacency[toIdx].forEach(adj => {
+                    if(!visited.has(adj.neighbor)) pq.push({ from: toIdx, ...adj });
+                });
+            }
+        }
+        components.push(comp);
+    }
+
+    // Layout Islands Side-by-Side
+    let offsetX = 0;
+    for(let comp of components) {
+       let minX = Infinity, maxX = -Infinity;
+       let cIdxs = new Set(comp);
+       
+       for(let tri of placedFaces2D) {
+           if(cIdxs.has(tri.index)) {
+               tri.pts2D.forEach(p => { if(p.x < minX) minX = p.x; if(p.x > maxX) maxX = p.x; });
+           }
+       }
+       let shift = offsetX - minX;
+       for(let tri of placedFaces2D) {
+           if(cIdxs.has(tri.index)) tri.pts2D.forEach(p => p.x += shift);
+       }
+       offsetX += (maxX - minX) + 0.5;
+    }
+
+    drawSVG();
+}
+
+function drawSVG() {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    placedFaces2D.forEach(face => {
+        face.pts2D.forEach(p => {
+            let sx = p.x, sy = -p.y;
+            if(sx < minX) minX = sx; if(sx > maxX) maxX = sx;
+            if(sy < minY) minY = sy; if(sy > maxY) maxY = sy;
+        });
+    });
+
+    let width = Math.max(0.1, maxX - minX), height = Math.max(0.1, maxY - minY);
+    let pad = Math.max(width, height) * 0.05;
+    let strokeW = Math.max(width, height) * 0.002;
+
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - pad} ${minY - pad} ${width + 2*pad} ${height + 2*pad}" width="100%" height="100%">`;
+    
+    placedFaces2D.forEach(face => {
+        let pts = face.pts2D.map(p => `${p.x},${-p.y}`).join(" ");
+        svg += `<polygon points="${pts}" fill="white" stroke="none" />`;
+    });
+
+    let cuts = "", folds = "";
+    let drawnLines = [];
+
+    placedFaces2D.forEach(face => {
+        let poly3D = clippedPolys3D[face.index];
+        for(let i=0; i<face.pts2D.length; i++) {
+            let p1_2d = face.pts2D[i], p2_2d = face.pts2D[(i+1)%face.pts2D.length];
+            let p1_3d = poly3D[i], p2_3d = poly3D[(i+1)%poly3D.length];
+            
+            let mx = (p1_2d.x + p2_2d.x)/2, my = (-p1_2d.y + -p2_2d.y)/2;
+            let duplicate = false;
+         
+   for(let dl of drawnLines) { if (Math.abs(dl.x - mx) < 0.01 && Math.abs(dl.y - my) < 0.01) { duplicate = true; break; } }
+            if(duplicate) continue;
+            drawnLines.push({x: mx, y: my});
+
+            let mid3D = new THREE.Vector3().addVectors(p1_3d, p2_3d).multiplyScalar(0.5);
+            let isFold = foldEdges3D.some(m => m.distanceTo(mid3D) < 1e-3);
+
+            let lineLen = Math.hypot(p2_2d.x - p1_2d.x, p2_2d.y - p1_2d.y);
+            let dashLen = lineLen / 9;
+
+            let line = `<line x1="${p1_2d.x.toFixed(3)}" y1="${(-p1_2d.y).toFixed(3)}" x2="${p2_2d.x.toFixed(3)}" y2="${(-p2_2d.y).toFixed(3)}" stroke="black" stroke-width="${strokeW}" stroke-linecap="round" `;
+            if(isFold) folds += line + `stroke-dasharray="${dashLen},${dashLen}" stroke-dashoffset="${dashLen}" />`;
+            else cuts += line + `/>`;
+        }
+    });
+
+    svg += folds + cuts + `</svg>`;
+    document.getElementById('svgContainer').innerHTML = svg;
+}
+
+/**
+ * UI & INTERACTION
+ */
+function setupUI() {
+    ['sliderN', 'sliderX', 'sliderY', 'sliderZ'].forEach(id => {
+        document.getElementById(id).oninput = (e) => {
+            document.getElementById(id.replace('slider', '').toLowerCase() + 'Val').innerText = e.target.value;
+            updateModel();
+        };
+    });
+
+    document.getElementById('sliderClip').oninput = (e) => { lastClipZ = parseFloat(e.target.value); updateModel(); };
+
+    const resizer1 = document.getElementById('resizer1'), resizer2 = document.getElementById('resizer2');
+    let activeResizer = null;
+
+    const doDrag = (e) => {
+        if(!activeResizer) return;
+        const isHoriz = window.innerWidth > 800;
+        if (activeResizer === 1) {
+            if (isHoriz) document.getElementById('controls').style.width = Math.max(150, Math.min(600, e.clientX)) + 'px';
+            else document.getElementById('controls').style.height = Math.max(100, Math.min(window.innerHeight*0.8, e.clientY)) + 'px';
+        } else if (activeResizer === 2) {
+            if (isHoriz) document.getElementById('display2d').style.width = Math.max(100, window.innerWidth - e.clientX) + 'px';
+            else document.getElementById('display2d').style.height = Math.max(100, window.innerHeight - e.clientY) + 'px';
+        }
+        onWindowResize();
+    };
+    
+    const stopDrag = () => { activeResizer = null; };
+    resizer1.onmousedown = () => activeResizer = 1; resizer2.onmousedown = () => activeResizer = 2;
+    resizer1.ontouchstart = () => activeResizer = 1; resizer2.ontouchstart = () => activeResizer = 2;
+    window.addEventListener('mousemove', doDrag);
+    window.addEventListener('touchmove', (e) => { if(activeResizer) doDrag(e.touches[0]); }, {passive: false});
+    window.addEventListener('mouseup', stopDrag); window.addEventListener('touchend', stopDrag);
+
+    const handleMove = (x, y) => {
+        if (!isDragging) return;
+        const qX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (y - previousMouse.y) * 0.01);
+        const qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (x - previousMouse.x) * 0.01);
+        rotationQuaternion.premultiply(new THREE.Quaternion().multiplyQuaternions(qY, qX));
+        previousMouse = { x, y };
+    };
+
+    display3d.addEventListener('mousedown', (e) => { isDragging = true; previousMouse = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('mouseup', () => isDragging = false);
+    display3d.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+
+    let initDist = 0;
+    display3d.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) { isDragging = true; previousMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }
+        else if (e.touches.length === 2) { initDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
+    }, { passive: false });
+
+    display3d.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1) handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        else if (e.touches.length === 2) {
+            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            targetZoom = Math.max(1, Math.min(20, targetZoom + (initDist - d) * 0.05));
+            initDist = d;
+        }
+    }, { passive: false });
+
+    display3d.addEventListener('wheel', (e) => { e.preventDefault(); targetZoom = Math.max(1, Math.min(20, targetZoom + e.deltaY * 0.005)); }, { passive: false });
+    window.addEventListener('resize', onWindowResize);
+
+    document.getElementById('downloadBtn').onclick = () => {
+        let svgStr = '<?xml version="1.0" encoding="utf-8"?>\n' + document.getElementById('svgContainer').innerHTML;
+        const url = URL.createObjectURL(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }));
+        const a = document.createElement('a'); a.href = url;
+        a.download = `stretched_goldberg_n${document.getElementById('sliderN').value}.svg`;
+        a.click(); URL.revokeObjectURL(url);
+    };
+}
+
+function onWindowResize() {
+    camera.aspect = display3d.clientWidth / display3d.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(display3d.clientWidth, display3d.clientHeight);
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    camera.position.z += (targetZoom - camera.position.z) * 0.1;
+    polyGroup.quaternion.slerp(rotationQuaternion, 0.2);
+    renderer.render(scene, camera);
+}
+
+init();
+</script>
+</body>
+</html>
+

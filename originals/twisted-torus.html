@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Twisted Torus</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --accent-color: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --text-color: #f1f5f9;
+            --border-color: #334155;
+            --control-text: #94a3b8;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+
+        #app-container {
+            display: flex;
+            width: 100vw;
+            height: 100vh;
+            flex-direction: row;
+        }
+
+        @media (max-width: 768px) {
+            #app-container {
+                flex-direction: column;
+            }
+        }
+
+        #controls-panel {
+            width: 320px;
+            min-width: 280px;
+            background-color: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 24px;
+            overflow-y: auto;
+            z-index: 10;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+
+        @media (max-width: 768px) {
+            #controls-panel {
+                width: 100%;
+                height: 40%;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+            }
+        }
+
+        #resizer {
+            width: 6px;
+            cursor: col-resize;
+            background-color: var(--border-color);
+            transition: background-color 0.2s;
+        }
+
+        #resizer:hover {
+            background-color: var(--accent-color);
+        }
+
+        @media (max-width: 768px) {
+            #resizer {
+                width: 100%;
+                height: 6px;
+                cursor: row-resize;
+            }
+        }
+
+        #viewer-container {
+            flex-grow: 1;
+            position: relative;
+            background-color: #020617;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            margin: 0 0 24px 0;
+            color: var(--accent-color);
+            font-weight: 700;
+            letter-spacing: -0.025em;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            margin-bottom: 8px;
+            color: var(--control-text);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .input-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        input[type="range"] {
+            flex-grow: 1;
+            accent-color: var(--accent-color);
+            cursor: pointer;
+        }
+
+        .value-display {
+            width: 45px;
+            text-align: right;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            color: var(--accent-color);
+        }
+
+        .btn-container {
+            margin-top: auto;
+            padding-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: var(--bg-color);
+            border: none;
+            padding: 14px;
+            border-radius: 8px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(56, 189, 248, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .instructions {
+            margin-top: 24px;
+            font-size: 0.8rem;
+            color: var(--control-text);
+            line-height: 1.6;
+            background: rgba(0,0,0,0.2);
+            padding: 12px;
+            border-radius: 6px;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--panel-bg);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--control-text);
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <aside id="controls-panel">
+        <h1>Twisted Torus</h1>
+        
+        <div class="control-group">
+            <label>Sides ($n$-gon)</label>
+            <div class="input-row">
+                <input type="range" id="sides" min="3" max="7" step="1" value="6">
+                <span class="value-display" id="sides-val">6</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Segments</label>
+            <div class="input-row">
+                <input type="range" id="segments" min="20" max="200" step="1" value="100">
+                <span class="value-display" id="segments-val">100</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Major Radius</label>
+            <div class="input-row">
+                <input type="range" id="majorRadius" min="1" max="15" step="0.1" value="5">
+                <span class="value-display" id="majorRadius-val">5</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Polygon Size</label>
+            <div class="input-row">
+                <input type="range" id="minorRadius" min="0.1" max="5" step="0.1" value="1">
+                <span class="value-display" id="minorRadius-val">1</span>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Triangle Shrink</label>
+            <div class="input-row">
+                <input type="range" id="shrink" min="0.5" max="1" step="0.01" value="0.9">
+                <span class="value-display" id="shrink-val">0.9</span>
+            </div>
+        </div>
+
+        <div class="btn-container">
+            <button id="download-stl">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download STL
+            </button>
+        </div>
+
+        <div class="instructions">
+            <strong>Navigation:</strong><br>
+            • Drag to Rotate (Trackball)<br>
+            • Scroll / Pinch to Zoom<br>
+            • Double-tap to Reset View
+        </div>
+    </aside>
+
+    <div id="resizer"></div>
+
+    <main id="viewer-container">
+        <!-- Canvas will be injected here -->
+    </main>
+</div>
+
+<script>
+/**
+ * GEOMETRY ENGINE
+ */
+class TwistedTorusGeometry extends THREE.BufferGeometry {
+    constructor(n, segments, R, r, shrink) {
+        super();
+        this.type = 'TwistedTorusGeometry';
+        
+        const vertices = [];
+        const colors = [];
+        const normals = [];
+
+        // 1. Define the base polygon profile in 2D
+        const basePolygon = [];
+        for (let i = 0; i <= n; i++) {
+            const angle = (i / n) * Math.PI * 2;
+            basePolygon.push(new THREE.Vector2(Math.cos(angle) * r, Math.sin(angle) * r));
+        }
+
+        // 2. Loop through toroidal segments
+        for (let j = 0; j < segments; j++) {
+            const t1 = (j / segments);
+            const t2 = ((j + 1) / segments);
+            
+            const theta1 = t1 * Math.PI * 2;
+            const theta2 = t2 * Math.PI * 2;
+
+            // Twisting logic: Rotate polygon around its center the same amount as it rotates around major axis
+            const phi1 = theta1;
+            const phi2 = theta2;
+
+            for (let i = 0; i < n; i++) {
+                const center = new THREE.Vector2(0, 0);
+                const pA = basePolygon[i];
+                const pB = basePolygon[i+1];
+
+                // Shrink logic per triangle
+                // Triangle vertices: [Center, pA, pB]
+                const triCentroid = new THREE.Vector2().addVectors(center, pA).add(pB).divideScalar(3);
+                
+                const sCenter = center.clone().lerp(triCentroid, 1 - shrink);
+                const sA = pA.clone().lerp(triCentroid, 1 - shrink);
+                const sB = pB.clone().lerp(triCentroid, 1 - shrink);
+
+                // Projection function to 3D Toroidal Space
+                const project = (p2d, torusTheta, localPhi) => {
+                    // Local twist rotation
+                    const rx = p2d.x * Math.cos(localPhi) - p2d.y * Math.sin(localPhi);
+                    const ry = p2d.x * Math.sin(localPhi) + p2d.y * Math.cos(localPhi);
+                    
+                    // Sweep around major axis
+                    const x = (R + rx) * Math.cos(torusTheta);
+                    const y = (R + rx) * Math.sin(torusTheta);
+      
+              const z = ry;
+                    
+                    return new THREE.Vector3(x, y, z);
+                };
+
+                // Create the 6 vertices of the segment wedge (prism)
+                const v1_0 = project(sCenter, theta1, phi1);
+                const v1_1 = project(sA, theta1, phi1);
+                const v1_2 = project(sB, theta1, phi1);
+
+                const v2_0 = project(sCenter, theta2, phi2);
+                const v2_1 = project(sA, theta2, phi2);
+                const v2_2 = project(sB, theta2, phi2);
+
+                const color = new THREE.Color().setHSL(i / n, 0.6, 0.5);
+
+                // Add faces (Manifold for STL)
+                // Cap 1 (Start)
+                addFace(v1_2, v1_1, v1_0, color);
+                // Cap 2 (End)
+                addFace(v2_0, v2_1, v2_2, color);
+                // Side 1 (Center edge)
+                addQuad(v1_0, v1_1, v2_1, v2_0, color);
+                // Side 2 (Outer edge)
+                addQuad(v1_1, v1_2, v2_2, v2_1, color);
+                // Side 3 (Inner edge)
+                addQuad(v1_2, v1_0, v2_0, v2_2, color);
+            }
+        }
+
+        function addFace(a, b, c, col) {
+            const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+            ab.subVectors(b, a);
+            cb.subVectors(c, b);
+            cb.cross(ab).normalize();
+
+            vertices.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+            for (let i = 0; i < 3; i++) {
+                normals.push(cb.x, cb.y, cb.z);
+                colors.push(col.r, col.g, col.b);
+            }
+        }
+
+        function addQuad(a, b, c, d, col) {
+            addFace(a, b, c, col);
+            addFace(a, c, d, col);
+        }
+
+        this.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        this.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        this.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    }
+}
+
+/**
+ * APPLICATION LOGIC
+ */
+let scene, camera, renderer, mesh, container;
+let currentQuaternion = new THREE.Quaternion();
+let isDragging = false;
+let lastMouse = { x: 0, y: 0 };
+let zoom = 22;
+
+function init() {
+    container = document.getElementById('viewer-container');
+    
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x020617);
+
+    camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 1000);
+    camera.position.z = zoom;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(renderer.domElement);
+
+    const ambient = new THREE.AmbientLight(0xffffff, 0.4);
+    scene.add(ambient);
+
+    const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+    sun.position.set(10, 20, 15);
+    scene.add(sun);
+
+    const rim = new THREE.DirectionalLight(0x38bdf8, 0.3);
+    rim.position.set(-10, -10, -5);
+    scene.add(rim);
+
+    updateGeometry();
+    setupControls();
+    setupResizer();
+    animate();
+}
+
+function updateGeometry() {
+    if (mesh) {
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+    }
+
+    const sides = parseInt(document.getElementById('sides').value);
+    const segments = parseInt(document.getElementById('segments').value);
+    const majorR = parseFloat(document.getElementById('majorRadius').value);
+    const minorR = parseFloat(document.getElementById('minorRadius').value);
+    const shrink = parseFloat(document.getElementById('shrink').value);
+
+    // Update labels
+    ['sides', 'segments', 'majorRadius', 'minorRadius', 'shrink'].forEach(id => {
+        document.getElementById(id + '-val').textContent = document.getElementById(id).value;
+    });
+
+    const geometry = new TwistedTorusGeometry(sides, segments, majorR, minorR, shrink);
+    const material = new THREE.MeshPhongMaterial({
+        vertexColors: true,
+        flatShading: true,
+        shininess: 40,
+        side: THREE.DoubleSide
+    });
+
+    mesh = new THREE.Mesh(geometry, material);
+    mesh.quaternion.copy(currentQuaternion);
+    scene.add(mesh);
+}
+
+/**
+ * INTERACTION SYSTEM
+ */
+function setupControls() {
+    const getPos = (e) => {
+        const rect = container.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+            x: ((cx - rect.left) / rect.width) * 2 - 1,
+            y: -((cy - rect.top) / rect.height) * 2 + 1
+        };
+    };
+
+    const onDown = (e) => {
+        if (e.touches && e.touches.length > 1) return;
+        isDragging = true;
+        lastMouse = getPos(e);
+    };
+
+    const onMove = (e) => {
+        if (!isDragging || (e.touches && e.touches.length > 1)) return;
+        const current = getPos(e);
+        
+        const dx = current.x - lastMouse.x;
+        const dy = current.y - lastMouse.y;
+        
+        const axis = new THREE.Vector3(-dy, dx, 0).normalize();
+        const angle = Math.sqrt(dx * dx + dy * dy) * 2.5;
+        
+        if (angle > 0) {
+            const dq = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+            currentQuaternion.premultiply(dq);
+            if (mesh) mesh.quaternion.copy(currentQuaternion);
+        }
+        lastMouse = current;
+    };
+
+    const onUp = () => isDragging = false;
+
+    // Mouse
+    container.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+
+    // Touch (Mobile)
+    container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) onDown(e);
+        else if (e.touches.length === 2) initialPinch = getPinchDist(e);
+    }, { passive: false });
+
+    container.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1) onMove(e);
+        else if (e.touches.length === 2) {
+            const dist = getPinchDist(e);
+            applyZoom((initialPinch - dist) * 0.04);
+            initialPinch = dist;
+        }
+    }, { passive: false });
+
+    container.addEventListener('touchend', onUp);
+
+    // Zoom (Wheel)
+    container.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        applyZoom(e.deltaY * 0.015);
+    }, { passive: false });
+
+    let initialPinch = 0;
+    const getPinchDist = (e) => Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
+
+    function applyZoom(amt) {
+        zoom = Math.max(3, Math.min(80, zoom + amt));
+        camera.position.z = zoom;
+    }
+
+    container.addEventListener('dblclick', () => {
+        currentQuaternion.set(0, 0, 0, 1);
+        zoom = 22;
+        camera.position.z = zoom;
+        if (mesh) mesh.quaternion.copy(currentQuaternion);
+    });
+
+    // Control updates
+    document.querySelectorAll('input').forEach(el => el.addEventListener('input', updateGeometry));
+    document.getElementById('download-stl').addEventListener('click', download);
+}
+
+function download() {
+    if (!mesh) return;
+    const exporter = new THREE.STLExporter();
+    const result = exporter.parse(mesh, { binary: true });
+    const blob = new Blob([result], { type: 'application/octet-stream' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `twisted_torus_n${document.getElementById('sides').value}.stl`;
+    link.click();
+}
+
+function setupResizer() {
+    const resizer = document.getElementById('resizer');
+    const panel = document.getElementById('controls-panel');
+    let startPos;
+
+    const resize = (e) => {
+        const isMobile = window.innerWidth <= 768;
+        if (isMobile) {
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            panel.style.height = cy + 'px';
+        } else {
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            panel.style.width = cx + 'px';
+        }
+        onResize();
+    };
+
+    resizer.addEventListener('mousedown', () => document.addEventListener('mousemove', resize));
+    resizer.addEventListener('touchstart', () => document.addEventListener('touchmove', resize));
+    document.addEventListener('mouseup', () => document.removeEventListener('mousemove', resize));
+    document.addEventListener('touchend', () => document.removeEventListener('touchmove', resize));
+}
+
+function onResize() {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+}
+
+window.addEventListener('resize', onResize);
+function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); }
+window.onload = init;
+</script>
+
+</body>
+</html>
+

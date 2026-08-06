@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Symmetrohedron Generator</title>
+    <style>
+        body { 
+            margin: 0; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: #121212; 
+            color: #e0e0e0;
+            overflow: hidden; /* Prevent body scroll */
+        }
+        #container { 
+            display: flex; 
+            height: 100vh; 
+            width: 100vw; 
+        }
+        #sidebar { 
+            width: 380px; 
+            padding: 20px; 
+            overflow-y: auto; 
+            background: #1e1e1e; 
+            border-right: 1px solid #333;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            z-index: 20;
+        }
+        #resizer { 
+            width: 8px; 
+            background: #2a2a2a; 
+            cursor: col-resize; 
+            flex-shrink: 0;
+            z-index: 10;
+            transition: background 0.2s;
+        }
+        #resizer:hover, #resizer:active { 
+            background: #4aa8ff; 
+        }
+        #main { 
+            flex-grow: 1; 
+            position: relative; 
+            background: #111;
+        }
+        h2 { margin-top: 0; font-size: 1.5em; margin-bottom: 5px; color: #fff; }
+        .subtitle { font-size: 0.85em; color: #aaa; margin-bottom: 20px; line-height: 1.4; }
+        
+        label { font-size: 0.9em; font-weight: 600; color: #ccc; margin-bottom: 5px; display: block;}
+        input[type="text"] { 
+            width: 100%; 
+            padding: 12px; 
+            margin-bottom: 12px; 
+            box-sizing: border-box; 
+            background: #2c2c2c; 
+            color: #fff; 
+            border: 1px solid #444; 
+            border-radius: 6px;
+            font-size: 16px;
+            font-family: monospace;
+            transition: border 0.2s;
+        }
+        input[type="text"]:focus { outline: none; border-color: #4aa8ff; }
+        
+        button { 
+            width: 100%; 
+            padding: 12px; 
+            margin-bottom: 10px; 
+            background: #007bff; 
+            color: white; 
+            border: none; 
+            border-radius: 6px; 
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer; 
+            transition: background 0.2s, transform 0.1s;
+        }
+        button:hover { background: #0056b3; }
+        button:active { transform: scale(0.98); }
+        #download-btn { background: #28a745; margin-bottom: 20px; }
+        #download-btn:hover { background: #218838; }
+        
+        #error-msg { color: #ff6b6b; margin-bottom: 15px; font-weight: bold; font-size: 0.9em; min-height: 20px;}
+        
+        .paper-link {
+            display: inline-block;
+            font-size: 0.85em;
+            color: #4aa8ff;
+            text-decoration: none;
+            margin-bottom: 10px;
+        }
+        .paper-link:hover { text-decoration: underline; }
+        
+        .presets-container { 
+            margin-bottom: 20px;
+        }
+        select {
+            width: 100%;
+            padding: 10px;
+            background: #2c2c2c;
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 6px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        select:focus { outline: none; border-color: #4aa8ff; }
+        
+        canvas { 
+            display: block; 
+            width: 100%; 
+            height: 100%; 
+            touch-action: none; /* Prevents default mobile scrolling/zooming */
+            outline: none; 
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e1e1e; }
+        ::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+
+        @media (max-width: 768px) {
+            #container { flex-direction: column; }
+            #sidebar { width: 100% !important; height: 45vh; border-right: none; border-bottom: 1px solid #333; }
+            #resizer { width: 100%; height: 8px; cursor: row-resize; }
+            #main { height: auto; }
+        }
+
+        #warning-text {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 18px;
+            pointer-events: none;
+            z-index: 10;
+            font-weight: 500;
+        }
+    </style>
+    
+    <!-- Use Import Maps to cleanly load modern ES Module versions of Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+<div id="container">
+    <div id="sidebar">
+        <h2>Symmetrohedra</h2>
+        <a class="paper-link" href="https://archive.bridgesmathart.org/2001/bridges2001-21.pdf" target="_blank">Read the original paper (Bridges 2001)</a>
+        <p class="subtitle">Generate 3D polyhedra from symbolic notation G(l, m, n, a).</p>
+        
+        <label for="notation-input">Symbolic Notation:</label>
+        <input type="text" id="notation-input" value="O(2, 3, *, e)">
+        
+        <button id="generate-btn">Generate Model</button>
+        
+        <div class="presets-container">
+            <select id="preset-select">
+                <option value="">Examples</option>
+            </select>
+        </div>
+
+        <button id="download-btn">Download STL (Binary)</button>
+        
+        <div id="error-msg"></div>
+    </div>
+    
+    <div id="resizer"></div>
+    
+    <div id="main">
+        <div id="warning-text">Caution: Some outputs are incorrect</div>
+    </div>
+</div>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+    import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
+    import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+
+    // UI & Layout Logic
+    let isResizing = false;
+    const resizer = document.getElementById('resizer');
+    const sidebar = document.getElementById('sidebar');
+
+    const startResize = () => { isResizing = true; };
+    const endResize = () => { isResizing = false; };
+    const resizeHandler = (e) => {
+        if (!isResizing) return;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        if (window.innerWidth > 768) {
+            sidebar.style.width = Math.max(200, Math.min(clientX, window.innerWidth - 200)) + 'px';
+        } else {
+            sidebar.style.height = Math.max(100, Math.min(clientY, window.innerHeight - 100)) + 'px';
+        }
+    };
+
+    resizer.addEventListener('mousedown', startResize);
+    resizer.addEventListener('touchstart', startResize, { passive: true });
+    document.addEventListener('mousemove', resizeHandler);
+    document.addEventListener('touchmove', resizeHandler, { passive: true });
+    document.addEventListener('mouseup', endResize);
+    document.addEventListener('touchend', endResize);
+
+    // Three.js State
+    let scene, camera, renderer, controls;
+    let currentMesh = null, currentLines = null;
+    const PHI = (1 + Math.sqrt(5)) / 2;
+
+    // Mathematical Groups definition
+    const groups = {
+        'T': {
+            name: 'Tetrahedral',
+            axes: [
+                { degree: 3, vec: new THREE.Vector3(1, 1, 1).normalize() },     // Vertices
+                { degree: 3, vec: new THREE.Vector3(-1, -1, -1).normalize() },  // Face centers
+                { degree: 2, vec: new THREE.Vector3(0, 0, 1).normalize() }      // Edge midpoints
+            ],
+            generators: [
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).normalize(), Math.PI),
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), 2 * Math.PI / 3)
+            ]
+        },
+        'O': {
+            name: 'Cuboctahedral',
+            axes: [
+                { degree: 4, vec: new THREE.Vector3(1, 0, 0).normalize() },
+                { degree: 3, vec: new THREE.Vector3(1, 1, 1).normalize() },
+                { degree: 2, vec: new THREE.Vector3(1, 1, 0).normalize() }
+            ],
+            generators: [
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).normalize(), Math.PI / 2),
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), 2 * Math.PI / 3)
+            ]
+        },
+        'I': {
+            name: 'Icosidodecahedral',
+            axes: [
+                { degree: 5, vec: new THREE.Vector3(0, 1, PHI).normalize() },
+                { degree: 3, vec: new THREE.Vector3(1, 1, 1).normalize() },
+                { degree: 2, vec: new THREE.Vector3(1, PHI - 1, PHI).normalize() }
+            ],
+            generators: [
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, PHI).normalize(), 2 * Math.PI / 5),
+                new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), 2 * Math.PI / 3)
+            ]
+        }
+    };
+
+    function projectAndNormalize(v, normal) {
+        return new THREE.Vector3().copy(v).sub(new THREE.Vector3().copy(normal).multiplyScalar(v.dot(normal))).normalize();
+    }
+
+    function generateRotations(generators) {
+        let rots = [new THREE.Quaternion(0, 0, 0, 1)];
+        let added = true;
+        while(added) {
+            added = false;
+            let n = rots.length;
+            for(let i=0; i<n; i++) {
+    
+            for(let g of generators) {
+                    let q = new THREE.Quaternion().copy(rots[i]).multiply(g).normalize();
+                    let found = false;
+                    for(let r of rots) {
+                        if (Math.abs(q.dot(r)) > 0.9999) { found = true; break; }
+                    }
+                    if (!found) { rots.push(q); added = true; }
+                }
+            }
+        }
+        return rots;
+    }
+
+    function initializeAxesAndRotations() {
+        for(let g in groups) {
+            let grp = groups[g];
+            grp.rots = generateRotations(grp.generators);
+            grp.U = [];
+            
+            for(let i=0; i<3; i++) {
+                let refType = (i === 2) ? 0 : 2; 
+                let bestRef = null;
+                let minAngle = Infinity;
+                
+                for(let q of grp.rots) {
+                    let v = new THREE.Vector3().copy(grp.axes[refType].vec).applyQuaternion(q);
+                    let angle = grp.axes[i].vec.angleTo(v);
+                    if (angle > 1e-4 && angle < minAngle) {
+                        minAngle = angle;
+                        bestRef = v;
+                    }
+                }
+                grp.U[i] = projectAndNormalize(bestRef, grp.axes[i].vec);
+            }
+        }
+    }
+
+    function getGammaSelf(grp, axisIndex) {
+        let axis = grp.axes[axisIndex].vec;
+        let minAngle = Infinity;
+        for(let q of grp.rots) {
+            let v = new THREE.Vector3().copy(axis).applyQuaternion(q);
+            let angle = axis.angleTo(v);
+            if (angle > 1e-4 && angle < minAngle) minAngle = angle;
+        }
+        return minAngle;
+    }
+
+    function solveThetas(G, m1, m2, m3, a) {
+        let group = groups[G];
+        let m = [m1, m2, m3];
+        let active = [];
+        for(let i=0; i<3; i++) {
+            if (m[i] !== '*' && m[i] !== '0') active.push(i);
+        }
+        let thetas = {0:0, 1:0, 2:0};
+
+        if (active.length === 2) {
+            let i = active[0], j = active[1];
+            let sidesI = parseInt(m[i]) * group.axes[i].degree;
+            let sidesJ = parseInt(m[j]) * group.axes[j].degree;
+            
+            let gamma = Infinity;
+            for(let q of group.rots) {
+                let vj = new THREE.Vector3().copy(group.axes[j].vec).applyQuaternion(q);
+                let angle = group.axes[i].vec.angleTo(vj);
+                if(angle < gamma) gamma = angle;
+            }
+
+            if (a === 'e') {
+                let low = 0, high = gamma, thetaI = 0, thetaJ = 0;
+                for(let iter=0; iter<50; iter++) {
+                    thetaI = (low + high) / 2;
+                    let sinThetaJ = (Math.sin(Math.PI / sidesI) * Math.sin(thetaI)) / Math.sin(Math.PI / sidesJ);
+                    if (sinThetaJ > 1) { high = thetaI; continue; }
+                    thetaJ = Math.asin(sinThetaJ);
+                    let rhoI = Math.atan(Math.cos(Math.PI / sidesI) * Math.tan(thetaI));
+                    let rhoJ = Math.atan(Math.cos(Math.PI / sidesJ) * Math.tan(thetaJ));
+                    if (rhoI + rhoJ > gamma) high = thetaI; else low = thetaI;
+                }
+                thetas[i] = thetaI;
+                thetas[j] = thetaJ;
+            } else if (a.startsWith('[')) {
+                let targetIdx = parseInt(a.replace(/[\[\]]/g,'')) - 1;
+                thetas[targetIdx] = getGammaSelf(group, targetIdx) / 2;
+                let otherIdx = targetIdx === i ? j : i;
+                thetas[otherIdx] = gamma - thetas[targetIdx];
+            } else {
+                let alpha = parseFloat(a) || 1;
+                let low = 0, high = gamma, thetaI = 0;
+                for(let iter=0; iter<50; iter++) {
+                    thetaI = (low + high) / 2;
+                    let thetaJ = gamma - thetaI;
+                    let edgeI = Math.sin(Math.PI / sidesI) * Math.sin(thetaI);
+                    let edgeJ = Math.sin(Math.PI / sidesJ) * Math.sin(thetaJ);
+                    if (edgeI > alpha * edgeJ) high = thetaI; else low = thetaI;
+                }
+                thetas[i] = thetaI;
+                thetas[j] = gamma - thetaI;
+            }
+        } else if (active.length === 1) {
+            let i = active[0];
+            let zeroIdx = m.indexOf('0');
+            if (zeroIdx !== -1) {
+                let gamma = Infinity;
+                for(let q of group.rots) {
+                    let vj = new THREE.Vector3().copy(group.axes[zeroIdx].vec).applyQuaternion(q);
+                    let angle = group.axes[i].vec.angleTo(vj);
+                    if(angle < gamma) gamma = angle;
+                }
+                if (a.startsWith('[')) {
+                    let targetIdx = parseInt(a.replace(/[\[\]]/g,'')) - 1;
+                    thetas[i] = (targetIdx === i) ? getGammaSelf(group, i) / 2 : gamma;
+                } else {
+                     thetas[i] = gamma; 
+                }
+            } else {
+                 let gammaSelf = getGammaSelf(group, i);
+                 if (a === 'e') {
+                     let sides = parseInt(m[i]) * group.axes[i].degree;
+                     let rho = gammaSelf / 2;
+                     thetas[i] = Math.atan(Math.tan(rho) / Math.cos(Math.PI / sides));
+                 } else if (a.startsWith('[')) {
+                     thetas[i] = gammaSelf / 2;
+                 } else {
+                     thetas[i] = gammaSelf / 2; 
+                 }
+            }
+        }
+        return thetas;
+    }
+
+    function initThreeJS() {
+        const main = document.getElementById('main');
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1e2738); // Deep slate-blue, not black
+
+        camera = new THREE.PerspectiveCamera(40, main.clientWidth / main.clientHeight, 0.1, 100);
+        camera.position.set(0, 0, 3.5);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(main.clientWidth, main.clientHeight);
+        main.appendChild(renderer.domElement);
+
+        controls = new TrackballControls(camera, renderer.domElement);
+        controls.rotateSpeed = 3.0;
+        controls.zoomSpeed = 1.2;
+        controls.panSpeed = 0.8;
+        controls.staticMoving = false;
+        controls.dynamicDampingFactor = 0.15;
+
+        // Premium Lighting Setup: Hemisphere + 3-point directional lighting
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.6);
+        hemiLight.position.set(0, 10, 0);
+        scene.add(hemiLight);
+
+        const keyLight = new THREE.DirectionalLight(0xfff0dd, 1.2); // Warm key light
+        keyLight.position.set(5, 5, 4);
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0xaaccff, 0.8); // Cool fill light
+        fillLight.position.set(-5, -2, 2);
+        scene.add(fillLight);
+        
+        const rimLight = new THREE.DirectionalLight(0xffffff, 1.5); // Bright rim light
+        rimLight.position.set(0, 4, -6);
+        scene.add(rimLight);
+        
+        // Handle precise resizing via ResizeObserver to accommodate split plane
+        const resizeObserver = new ResizeObserver(() => {
+            if(!camera || !renderer) return;
+            camera.aspect = main.clientWidth / main.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(main.clientWidth, main.clientHeight);
+            controls.handleResize();
+        });
+        resizeObserver.observe(main);
+
+        animate();
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    function generateSymmetrohedron(notation) {
+        const errObj = document.getElementById('error-msg');
+        try {
+            errObj.innerText = '';
+            let match = notation.match(/([TOI])\(\s*([\d\*]+)\s*,\s*([\d\*]+)\s*,\s*([\d\*]+)\s*,\s*([^)]+)\s*\)/i);
+            if(!match) throw new Error("Format error. Must be G(l, m, n, a)");
+            
+            let G = match[1].toUpperCase();
+            if(!groups[G]) throw new Error("Invalid symmetry group. Use T, O, or I.");
+            
+            let m = [match[2], match[3], match[4]];
+            let a = match[5].trim().toLowerCase();
+            let group = groups[G];
+            
+            let active = [];
+            for(let i=0; i<3; i++) if (m[i] !== '*' && m[i] !== '0') active.push(i);
+            
+            let dynamicU = [group.U[0], group.U[1], group.U[2]];
+            
+            // Reorient alignment dynamically based on exactly what faces are mating
+            if (active.length === 2) {
+                let i = active[0], j = active[1];
+                for(let config of [[i, j], [j, i]]) {
+                    let from = config[0], to = config[1];
+                    let bestTo = null, minAngle = Infinity;
+                    for(let q of group.rots) {
+                        let v = new THREE.Vector3().copy(group.axes[to].vec).applyQuaternion(q);
+                        let ang = group.axes[from].vec.angleTo(v);
+                        if(ang < minAngle) { minAngle = ang; bestTo = v; }
+                    }
+                    dynamicU[from] = projectAndNormalize(bestTo, group.axes[from].vec);
+                }
+            } else if (active.length === 1 && m.indexOf('0') !== -1) {
+                let i = active[0], zeroIdx = m.indexOf('0');
+                let bestZero = null, minAngle = Infinity;
+                for(let q of group.rots) {
+                    let v = new THREE.Vector3().copy(group.axes[zeroIdx].vec).applyQuaternion(q);
+                    let ang = group.axes[i].vec.angleTo(v);
+                    if(ang < minAngle) { minAngle = ang; bestZero = v; }
+                }
+                dynamicU[i] = projectAndNormalize(bestZero, group.axes[i].vec);
+            }
+
+            let thetas = solveThetas(G, m[0],
+ m[1], m[2], a);
+            let allVerts = [];
+            
+            for(let i=0; i<3; i++) {
+                if(m[i] === '*') continue;
+                let verts = [];
+                if(m[i] === '0') {
+                    verts.push(new THREE.Vector3().copy(group.axes[i].vec));
+                } else {
+                    let sides = parseInt(m[i]) * group.axes[i].degree;
+                    let theta = thetas[i];
+                    let phase = (a === 'e') ? Math.PI / sides : 0;
+                    
+                    let axis = group.axes[i].vec;
+                    let U = dynamicU[i];
+                    let V = new THREE.Vector3().crossVectors(axis, U).normalize();
+                    
+                    for(let j=0; j<sides; j++) {
+                        let alpha = phase + j * 2 * Math.PI / sides;
+                        let v = new THREE.Vector3()
+                            .addScaledVector(axis, Math.cos(theta))
+                            .addScaledVector(U, Math.sin(theta) * Math.cos(alpha))
+                            .addScaledVector(V, Math.sin(theta) * Math.sin(alpha));
+                        verts.push(v);
+                    }
+                }
+                
+                for(let q of group.rots) {
+                    for(let v of verts) {
+                        let rv = new THREE.Vector3().copy(v).applyQuaternion(q);
+                        let found = false;
+                        for(let ev of allVerts) {
+                            if(ev.distanceTo(rv) < 1e-4) { found = true; break; }
+                        }
+                        if(!found) allVerts.push(rv);
+                    }
+                }
+            }
+            
+            if (allVerts.length < 4) throw new Error("Requires at least 4 vertices to form a 3D solid.");
+            
+            const geometry = new ConvexGeometry(allVerts);
+            geometry.computeVertexNormals();
+            
+            // Center the generated form in the viewing panel
+            geometry.computeBoundingBox();
+            const boundingCenter = new THREE.Vector3();
+            geometry.boundingBox.getCenter(boundingCenter);
+            geometry.translate(-boundingCenter.x, -boundingCenter.y, -boundingCenter.z);
+            
+            if(currentMesh) scene.remove(currentMesh);
+            if(currentLines) scene.remove(currentLines);
+            
+            const material = new THREE.MeshPhysicalMaterial({
+                color: 0x11ccee,       // Brighter, vibrant cyan/blue
+                metalness: 0.15,
+                roughness: 0.25,
+                clearcoat: 1.0,        // Adds a beautiful glossy sheen
+                clearcoatRoughness: 0.15,
+                polygonOffset: true,
+                polygonOffsetFactor: 1,
+                polygonOffsetUnits: 1,
+                flatShading: true
+            });
+            
+            currentMesh = new THREE.Mesh(geometry, material);
+            const edges = new THREE.EdgesGeometry(geometry, 2); // 2 degree threshold
+            const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2, transparent: true, opacity: 0.4 });
+            currentLines = new THREE.LineSegments(edges, lineMat);
+            
+            scene.add(currentMesh);
+            scene.add(currentLines);
+            
+            controls.reset();
+        } catch(err) {
+            errObj.innerText = err.message;
+        }
+    }
+
+    // Wiring up the App
+    window.onload = () => {
+        initializeAxesAndRotations();
+        initThreeJS();
+        generateSymmetrohedron(document.getElementById('notation-input').value);
+    };
+
+    document.getElementById('generate-btn').addEventListener('click', () => {
+        generateSymmetrohedron(document.getElementById('notation-input').value);
+    });
+
+    document.getElementById('notation-input').addEventListener('keypress', (e) => {
+        if(e.key === 'Enter') generateSymmetrohedron(e.target.value);
+    });
+
+    const presetList = [
+        "I(*, 1, *, e)", "I(*, 1, 4, 1)", "I(*, 1, 4, e)", "I(*, 2, 2, e)", "I(*, 2, 3, 1)", 
+        "I(*, 2, 3, e)", "I(0, 2, *, [2])", "I(0, 3, *, [2])", "I(1, *, 2, 1)", "I(1, *, 3, e)", 
+        "I(1, *, *, e)", "I(1, 1, *, 1)", "I(1, 1, *, e)", "I(1, 2, *, 1)", "I(1, 2, *, [2])", 
+        "I(1, 2, *, e)", "I(2, *, 3, 1)", "I(2, *, 3, e)", "I(2, *, 5, 1)", "I(2, *, 5, e)", 
+        "I(2, 0, *, [1])", "I(2, 1, *, 1)", "I(2, 1, *, [1])", "I(2, 1, *, e)", "I(2, 2, *, 1)", 
+        "I(2, 2, *, 1.0982)", "I(2, 2, *, e)", "I(2, 2, *, vq)", "I(2, 3, *, 1)", "I(2, 3, *, [2])", 
+        "I(2, 3, *, e)", "I(2, 4, *, [2])", "I(2, 4, *, e)", "I(3, 0, *, [1])", "I(3, 1, *, 1)", 
+        "I(3, 2, *, 1)", "I(3, 2, *, e)", "I(3, 3, *, 1.0726)", "I(3, 4, *, [2])", "I(3, 4, *, e)", 
+        "I(3, 5, *, 1)", "I(3, 5, *, [2])", "I(3, 5, *, e)", "I(4, 2, *, e)", "I(4, 3, *, e)",
+        "O(*, 1, *, e)", "O(*, 2, 3, 1)", "O(*, 2, 3, e)", "O(*, 3, *, [2])", "O(0, 2, *, [2])",
+        "O(0, 3, *, [2])", "O(1, *, 2, 1)", "O(1, *, *, e)", "O(1, 1, *, 1)", "O(1, 1, *, e)",
+        "O(1, 2, *, 1)", "O(1, 2, *, e)", "O(2, 0, *, [1])", "O(2, 1, *, 1)", "O(2, 1, *, e)",
+        "O(2, 2, *, 0.4419)", "O(2, 2, *, 0.6)", "O(2, 2, *, 0.8)", "O(2, 2, *, 1.0)",
+        "O(2, 2, *, 1.0668)", "O(2, 2, *, 1.7)", "O(2, 2, *, 2.4)", "O(2, 2, *, 3.2204)",
+        "O(2, 2, *, e)", "O(2, 3, *, e)", "O(3, 0, *, [1])", "O(3, 2, *, e)", "O(3, 3, *, 1.04967)",
+        "O(3, 4, *, 1)", "O(3, 4, *, e)",
+        "T(1, *, *, e)", "T(1, 2, *, 1)", "T(2, *, 3, 1)", "T(2, *, 3, e)", "T(2, 0, *, [1])",
+        "T(2, 1, *, e)", "T(2, 3, *, e)", "T(3, 0, *, [1])"
+    ];
+
+    // Alphabetically sorting the presets array
+    presetList.sort();
+
+    const presetSelect = document.getElementById('preset-select');
+    presetList.forEach(preset => {
+        const option = document.createElement('option');
+        option.value = preset;
+        option.textContent = preset;
+        presetSelect.appendChild(option);
+    });
+
+    presetSelect.addEventListener('change', (e) => {
+        if(e.target.value) {
+            document.getElementById('notation-input').value = e.target.value;
+            generateSymmetrohedron(e.target.value);
+            
+            // Reset the dropdown back to "Examples"
+            e.target.selectedIndex = 0;
+        }
+    });
+
+    // Binary STL Export
+    document.getElementById('download-btn').addEventListener('click', () => {
+        if(!currentMesh) return;
+        const exporter = new STLExporter();
+        
+        // Export only the mesh. EdgesGeometry lines are ignored implicitly by STLExporter.
+        const stlData = exporter.parse(scene, { binary: true });
+        
+        const blob = new Blob([stlData], { type: 'application/octet-stream' });
+        const link = document.createElement('a');
+        link.style.display = 'none';
+        link.href = URL.createObjectURL(blob);
+        
+        const safeName = document.getElementById('notation-input').value.replace(/[^a-zA-Z0-9]/g, '_');
+        link.download = `symmetrohedron_${safeName}.stl`;
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    });
+</script>
+</body>
+</html>
+

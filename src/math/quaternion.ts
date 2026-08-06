@@ -1,0 +1,11 @@
+import { dot, normalize, type Vec3 } from './types'
+export type Quaternion = readonly [number,number,number,number]
+export const quatAxisAngle=(axis:Vec3,angle:number):Quaternion=>{const n=normalize(axis),s=Math.sin(angle/2);return[n[0]*s,n[1]*s,n[2]*s,Math.cos(angle/2)]}
+export const quatDot=(a:Quaternion,b:Quaternion)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]
+export const quatNormalize=(q:Quaternion):Quaternion=>{const d=Math.hypot(...q)||1;return[q[0]/d,q[1]/d,q[2]/d,q[3]/d]}
+export const quatMultiply=(a:Quaternion,b:Quaternion):Quaternion=>quatNormalize([a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]])
+export const quatApply=(q:Quaternion,v:Vec3):Vec3=>{const [x,y,z,w]=q,tx=2*(y*v[2]-z*v[1]),ty=2*(z*v[0]-x*v[2]),tz=2*(x*v[1]-y*v[0]);return[v[0]+w*tx+(y*tz-z*ty),v[1]+w*ty+(z*tx-x*tz),v[2]+w*tz+(x*ty-y*tx)]}
+export function quatSlerp(a:Quaternion,b0:Quaternion,t:number):Quaternion{let b=b0,c=quatDot(a,b);if(c<0){b=[-b[0],-b[1],-b[2],-b[3]];c=-c}if(c>.9995)return quatNormalize([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2]),a[3]+t*(b[3]-a[3])]);const theta=Math.acos(Math.max(-1,Math.min(1,c))),s=Math.sin(theta);return[(Math.sin((1-t)*theta)*a[0]+Math.sin(t*theta)*b[0])/s,(Math.sin((1-t)*theta)*a[1]+Math.sin(t*theta)*b[1])/s,(Math.sin((1-t)*theta)*a[2]+Math.sin(t*theta)*b[2])/s,(Math.sin((1-t)*theta)*a[3]+Math.sin(t*theta)*b[3])/s]}
+/** Quaternion whose local X/Y/Z axes are the supplied orthonormal basis. */
+export function quatBasis(x:Vec3,y:Vec3,z:Vec3):Quaternion{const m00=x[0],m01=y[0],m02=z[0],m10=x[1],m11=y[1],m12=z[1],m20=x[2],m21=y[2],m22=z[2],trace=m00+m11+m22;let q:Quaternion;if(trace>0){const s=Math.sqrt(trace+1)*2;q=[(m21-m12)/s,(m02-m20)/s,(m10-m01)/s,.25*s]}else if(m00>m11&&m00>m22){const s=Math.sqrt(1+m00-m11-m22)*2;q=[.25*s,(m01+m10)/s,(m02+m20)/s,(m21-m12)/s]}else if(m11>m22){const s=Math.sqrt(1+m11-m00-m22)*2;q=[(m01+m10)/s,.25*s,(m12+m21)/s,(m02-m20)/s]}else{const s=Math.sqrt(1+m22-m00-m11)*2;q=[(m02+m20)/s,(m12+m21)/s,.25*s,(m10-m01)/s]}return quatNormalize(q)}
+export const angleBetween=(a:Vec3,b:Vec3)=>Math.acos(Math.max(-1,Math.min(1,dot(normalize(a),normalize(b)))))

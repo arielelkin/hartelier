@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Catenary Arch Generator</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --panel-bg: #0a192f;
+            --text-color: #f0f0f0;
+            --accent: #4caf50;
+            --accent-hover: #45a049;
+            --border-color: #3d3d3d;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+
+        /* Controls Panel */
+        #controls-panel {
+            width: 320px;
+            min-width: 220px;
+            background-color: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        #controls-content {
+            padding: 12px 16px;
+            overflow-y: auto;
+            flex-grow: 1;
+            scrollbar-width: thin;
+            scrollbar-color: #444 var(--panel-bg);
+        }
+
+        #controls-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        #controls-content::-webkit-scrollbar-thumb {
+            background-color: #444;
+            border-radius: 3px;
+        }
+
+        h1 {
+            font-size: 1.1rem;
+            margin-top: 0;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #fff;
+        }
+
+        .reference-link {
+            display: block;
+            font-size: 0.75rem;
+            color: #88ccff;
+            text-decoration: none;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+            transition: color 0.2s;
+            line-height: 1.2;
+        }
+
+        .reference-link:hover {
+            color: #fff;
+            text-decoration: underline;
+        }
+
+        .control-group {
+            margin-bottom: 8px;
+        }
+
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            margin-bottom: 0;
+            color: #bbb;
+        }
+
+        .val-display {
+            font-weight: bold;
+            color: var(--accent);
+            font-family: monospace;
+        }
+
+        input[type=range] {
+            width: 100%;
+            -webkit-appearance: none;
+            background: transparent;
+            margin: 4px 0;
+        }
+
+        input[type=range]:focus {
+            outline: none;
+        }
+
+        /* Thumb Styling */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 3px rgba(0,0,0,0.5);
+        }
+
+        input[type=range]::-moz-range-thumb {
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 0 3px rgba(0,0,0,0.5);
+        }
+
+        /* Track Styling */
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+
+        button {
+            width: 100%;
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 10px;
+            font-size: 0.9rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 10px;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+            transform: translateY(-1px);
+        }
+        button:active {
+            transform: translateY(1px);
+        }
+
+        /* Resizer */
+        #resizer {
+            width: 14px; /* Wider invisible hit area */
+            background-color: transparent;
+            cursor: col-resize;
+            z-index: 11;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: none; /* Crucial for touch dragging */
+        }
+
+        #resizer::after {
+            content: "";
+            display: block;
+            width: 2px;
+            height: 30px;
+            background: #555;
+            transition: background 0.2s;
+        }
+
+        #resizer:hover::after, #resizer.dragging::after {
+            background-color: var(--accent);
+        }
+
+        /* 3D Viewport */
+        #viewport {
+            flex-grow: 1;
+            position: relative;
+            background: radial-gradient(circle at center, #1e293b 0%, #020617 100%);
+            overflow: hidden;
+            touch-action: none; /* Prevents native mobile gestures here */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Mobile Layout */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            #controls-panel {
+                width: 100% !important;
+                height: 40vh;
+                min-height: 150px; /* Reduced to allow dragging it smaller */
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+            }
+            #resizer {
+                width: 100% !important;
+                height: 16px; /* Taller invisible hit area for fingers */
+                cursor: row-resize;
+            }
+            #resizer::after {
+                width: 40px;
+                height: 2px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="controls-panel">
+        <div id="controls-content">
+            <h1>Catenary Arch</h1>
+            <a href="https://archive.bridgesmathart.org/2018/bridges2018-325.pdf" target="_blank" class="reference-link">
+                Bridges 2018 paper
+            </a>
+
+            <div class="control-group">
+                <label><span>Segments</span> <span id="val-segments" class="val-display">13</span></label>
+                <input type="range" id="segments" min="3" max="61" step="2" value="13">
+            </div>
+
+            <div class="control-group">
+                <label><span>Arch Width</span> <span id="val-width" class="val-display">15.0</span></label>
+                <input type="range" id="width" min="5" max="40" step="0.5" value="15.0">
+            </div>
+
+            <div class="control-group">
+                <label><span>Arch Height</span> <span id="val-height" class="val-display">12.0</span></label>
+                <input type="range" id="height" min="5" max="40" step="0.5" value="12.0">
+            </div>
+
+            <div class="control-group">
+                <label><span>Cross-section Sides</span> <span id="val-sides" class="val-display">3</span></label>
+                <input type="range" id="sides" min="3" max="32" step="1" value="3">
+            </div>
+
+            <div class="control-group">
+                <label><span>Base Radius</span> <span id="val-rbase" class="val-display">2.0</span></label>
+                <input type="range" id="rbase" min="0.2" max="5.0" step="0.1" value="2.0">
+            </div>
+
+            <div class="control-group">
+                <label><span>Top Radius</span> <span id="val-rtop" class="val-display">0.8</span></label>
+                <input type="range" id="rtop" min="0.2" max="5.0" step="0.1" value="0.8">
+            </div>
+
+            <div class="control-group">
+                <label><span>Block Gap</span> <span id="val-gap" class="val-display">0.10</span></label>
+                <input type="range" id="gap" min="0" max="1.0" step="0.05" value="0.10">
+            </div>
+
+            <div class="control-group">
+                <label><span>Apex Concentration</span> <span id="val-apex" class="val-display">1.2</span></label>
+                <input type="range" id="apex" min="0.5" max="3.0" step="0.1" value="1.2">
+            </div>
+
+            <button id="btn-export">Download STL</button>
+        </div>
+    </div>
+
+    <div id="resizer"></div>
+
+    <div id="viewport">
+        <canvas id="canvas3d"></canvas>
+    </div>
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- State and UI Logic ---
+        const resizer = document.getElementById('resizer');
+        const controlsPanel = document.getElementById('controls-panel');
+        let isResizing = false;
+
+        resizer.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            isResizing = true;
+            resizer.classList.add('dragging');
+            try { resizer.setPointerCapture(e.pointerId); } catch(err) {}
+        });
+
+        // Moved to window so the boundary drag doesn't drop when dragging fast on mobile
+        window.addEventListener('pointermove', (e) => {
+            if (!isResizing) return;
+            if (window.innerWidth > 768) {
+                let newWidth = e.clientX;
+                if (newWidth > 180 && newWidth < window.innerWidth - 100) {
+                    controlsPanel.style.width
+ = newWidth + 'px';
+                }
+            } else {
+                let newHeight = e.clientY;
+                if (newHeight > 100 && newHeight < window.innerHeight - 100) {
+                    controlsPanel.style.height = newHeight + 'px';
+                }
+            }
+            if(camera && renderer) resizeRendererToDisplaySize();
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (isResizing) {
+                isResizing = false;
+                resizer.classList.remove('dragging');
+                try { resizer.releasePointerCapture(e.pointerId); } catch(err) {}
+            }
+        });
+
+        const sliders = ['segments', 'width', 'height', 'sides', 'rbase', 'rtop', 'gap', 'apex'];
+        const params = {};
+
+        sliders.forEach(id => {
+            const el = document.getElementById(id);
+            const valEl = document.getElementById(`val-${id}`);
+            el.addEventListener('input', () => {
+                valEl.innerText = parseFloat(el.value).toFixed(el.step.includes('.') ? el.step.split('.')[1].length : 0);
+                generateArchGeometry();
+            });
+        });
+
+        function updateParams() {
+            sliders.forEach(id => {
+                params[id] = parseFloat(document.getElementById(id).value);
+            });
+        }
+
+        // --- 3D Scene Setup ---
+        const canvas = document.getElementById('canvas3d');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+        
+        // Setup Lights
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffeedd, 0.9);
+        dirLight.position.set(20, 50, 30);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.set(2048, 2048);
+        dirLight.shadow.camera.left = -30;
+        dirLight.shadow.camera.right = 30;
+        dirLight.shadow.camera.top = 30;
+        dirLight.shadow.camera.bottom = -30;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        const fillLight = new THREE.DirectionalLight(0xaaccff, 0.3);
+        fillLight.position.set(-20, 10, -20);
+        scene.add(fillLight);
+
+        // Ground Plane
+        const floorGeo = new THREE.PlaneGeometry(300, 300);
+        const floorMat = new THREE.ShadowMaterial({ opacity: 0.3 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Arch Management
+        const archMaterial = new THREE.MeshStandardMaterial({
+            color: 0xcccccc,
+            roughness: 0.8,
+            metalness: 0.05,
+            flatShading: true,
+            side: THREE.DoubleSide
+        });
+
+        let archMesh = new THREE.Mesh(new THREE.BufferGeometry(), archMaterial);
+        archMesh.castShadow = true;
+        archMesh.receiveShadow = true;
+        scene.add(archMesh);
+
+        // --- Math & Geometry ---
+
+        function solveCatenaryU(W, H) {
+            const k = 2 * H / W;
+            let u = 4 * H / W;
+            if (u <= 0) return 0.0001;
+            for (let i = 0; i < 20; i++) {
+                let coshu = Math.cosh(u);
+                let sinhu = Math.sinh(u);
+                let f = (coshu - 1) / u - k;
+                let df = (u * sinhu - coshu + 1) / (u * u);
+                let du = f / df;
+                u -= du;
+                if (Math.abs(du) < 1e-7) break;
+            }
+            return Math.abs(u);
+        }
+
+        function truncateGround(V_keep, V_cut) {
+            let dy = V_cut.y - V_keep.y;
+            if (Math.abs(dy) < 1e-6) return new THREE.Vector3(V_cut.x, 0, V_cut.z);
+            let t = -V_keep.y / dy;
+            return new THREE.Vector3(
+                V_keep.x + t * (V_cut.x - V_keep.x),
+                0,
+                V_keep.z + t * (V_cut.z - V_keep.z)
+            );
+        }
+
+        function generateArchGeometry() {
+            updateParams();
+            const { segments: N, width: W, height: H, sides: M, rbase: Rbase, rtop: Rtop, gap, apex } = params;
+
+            const u = solveCatenaryU(W, H);
+            const a = W / (2 * u);
+            const Shalf = a * Math.sinh(W / (2 * a));
+
+            let positions = [];
+            let normals = [];
+
+            function getFrame(s) {
+                let x = a * Math.asinh(s / a);
+                let y = H - a * (Math.cosh(x / a) - 1);
+                let P = new THREE.Vector3(x, y, 0);
+                let denom = Math.sqrt(1 + (s / a) * (s / a));
+                let T = new THREE.Vector3(1 / denom, -(s / a) / denom, 0);
+                let Nvec = new THREE.Vector3(-T.y, T.x, 0);
+                let B = new THREE.Vector3(0, 0, -1); 
+                return { P, T, N: Nvec, B };
+            }
+
+            function addTriangle(p1, p2, p3) {
+                let cb = new THREE.Vector3().subVectors(p3, p2);
+                let ab = new THREE.Vector3().subVectors(p1, p2);
+                let normal = new THREE.Vector3().crossVectors(cb, ab).normalize();
+                positions.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+                normals.push(normal.x, normal.y, normal.z, normal.x, normal.y, normal.z, normal.x, normal.y, normal.z);
+            }
+
+            for (let i = 0; i < N; i++) {
+                const tL = (i / N) * 2 - 1;
+                const tR = ((i + 1) / N) * 2 - 1;
+                const sL = Math.sign(tL) * Math.pow(Math.abs(tL), apex) * Shalf;
+                const sR = Math.sign(tR) * Math.pow(Math.abs(tR), apex) * Shalf;
+
+                const ds = sR - sL;
+                const safeGap = Math.min(gap, ds * 0.9);
+
+                const fL = getFrame(sL);
+                const fR = getFrame(sR);
+
+                const CL = fL.P.clone().add(fL.T.clone().multiplyScalar(i === 0 ? 0 : safeGap / 2));
+                const CR = fR.P.clone().sub(fR.T.clone().multiplyScalar(i === N - 1 ? 0 : safeGap / 2));
+
+                const rL = Rtop + (Rbase - Rtop) * (Math.abs(sL) / Shalf);
+                const rR = Rtop + (Rbase - Rtop) * (Math.abs(sR) / Shalf);
+
+                let VL = [], VR = [];
+                for (let k = 0; k < M; k++) {
+                    const angle = (k / M) * Math.PI * 2 + Math.PI;
+                    const cosA = Math.cos(angle), sinA = Math.sin(angle);
+
+                    VL.push(CL.clone().add(fL.N.clone().multiplyScalar(rL * cosA)).add(fL.B.clone().multiplyScalar(rL * sinA)));
+                    VR.push(CR.clone().add(fR.N.clone().multiplyScalar(rR * cosA)).add(fR.B.clone().multiplyScalar(rR * sinA)));
+                }
+
+                // Close to ground
+                if (i === 0) for (let k = 0; k < M; k++) VL[k] = truncateGround(VR[k], VL[k]);
+                if (i === N - 1) for (let k = 0; k < M; k++) VR[k] = truncateGround(VL[k], VR[k]);
+
+                // Faces
+                for (let k = 0; k < M; k++) {
+                    const kn = (k + 1) % M;
+                    addTriangle(VL[k], VR[k], VL[kn]);
+                    addTriangle(VR[k], VR[kn], VL[kn]);
+                }
+                for (let k = 1; k < M - 1; k++) {
+                    addTriangle(VL[0], VL[k+1], VL[k]);
+                    addTriangle(VR[0], VR[k], VR[k+1]);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+            
+            if (archMesh.geometry) archMesh.geometry.dispose();
+            archMesh.geometry = geo;
+            
+            targetArchCenter.set(0, H / 2, 0);
+        }
+
+        // --- Interaction ---
+        let targetArchCenter = new THREE.Vector3(0, 0, 0), currentArchCenter = new THREE.Vector3(0, 0, 0);
+        
+        // Start the camera closer so the arch fills the screen
+        let cameraDistance = 30, targetCameraDistance = 30;
+        let orbitQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, -0.6, 0));
+        let targetOrbitQuat = new THREE.Quaternion().copy(orbitQuat);
+        
+        let activePointers = new Map(), lastSpherePoint = new THREE.Vector3();
+        let initialPinchDist = 0, initialCamDist = 0;
+
+        function projectToSphere(x, y) {
+            const r = canvas.getBoundingClientRect();
+            const nx = (x - r.left) / r.width * 2 - 1, ny = -(y - r.top) / r.height * 2 + 1;
+            const l2 = nx * nx + ny * ny;
+            return l2 <= 1 ? new THREE.Vector3(nx, ny, Math.sqrt(1 - l2)) : new THREE.Vector3(nx, ny, 0).normalize();
+        }
+
+        canvas.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            try { canvas.setPointerCapture(e.pointerId); } catch(err) {}
+            activePointers.set(e.pointerId, e);
+            
+            if (activePointers.size === 1) {
+                lastSpherePoint = projectToSphere(e.clientX, e.clientY);
+            } else if (activePointers.size === 2) {
+                const pts = Array.from(activePointers.values());
+                initialPinchDist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
+                initialCamDist = targetCameraDistance;
+            }
+        });
+
+        window.addEventListener('pointermove', e => {
+            if (!activePointers.has(e.pointerId)) return;
+            activePointers.set(e.pointerId, e);
+
+            if (activePointers.size === 1) {
+                const curP = projectToSphere(e.clientX, e.clientY);
+                const angle = lastSpherePoint.angleTo(curP);
+                
+       
+         if (angle > 0.001) {
+                    // Axis of rotation in camera's local space
+                    const axis = new THREE.Vector3().crossVectors(lastSpherePoint, curP).normalize();
+                    const dq = new THREE.Quaternion().setFromAxisAngle(axis, -angle * 2.5);
+                    
+                    // Post-multiply applies the rotation locally, perfectly avoiding gimbal lock
+                    targetOrbitQuat.multiply(dq).normalize();
+                    
+                    lastSpherePoint.copy(curP);
+                }
+            } else if (activePointers.size === 2) {
+                const pts = Array.from(activePointers.values());
+                const dist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
+                if (dist > 0 && initialPinchDist > 0) {
+                    targetCameraDistance = initialCamDist * (initialPinchDist / dist);
+                    targetCameraDistance = Math.max(5, Math.min(200, targetCameraDistance));
+                }
+            }
+        });
+
+        window.addEventListener('pointerup', e => {
+            if (activePointers.has(e.pointerId)) {
+                activePointers.delete(e.pointerId);
+                try { canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+                
+                if (activePointers.size === 1) {
+                    // Smoothly drop back to single-finger tracking after pinch zoom
+                    const pt = Array.from(activePointers.values())[0];
+                    lastSpherePoint = projectToSphere(pt.clientX, pt.clientY);
+                }
+            }
+        });
+        
+        window.addEventListener('pointercancel', e => {
+            if (activePointers.has(e.pointerId)) {
+                activePointers.delete(e.pointerId);
+                try { canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+            }
+        });
+
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault(); // Stop page scrolling
+            targetCameraDistance = Math.max(5, Math.min(200, targetCameraDistance + e.deltaY * 0.05));
+        }, { passive: false });
+
+        function resizeRendererToDisplaySize() {
+            const w = canvas.clientWidth, h = canvas.clientHeight;
+            if (canvas.width !== w || canvas.height !== h) {
+                renderer.setSize(w, h, false);
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            resizeRendererToDisplaySize();
+            
+            // Interpolate targets
+            currentArchCenter.lerp(targetArchCenter, 0.1);
+            orbitQuat.slerp(targetOrbitQuat, 0.15);
+            cameraDistance += (targetCameraDistance - cameraDistance) * 0.15;
+            
+            // Offset the camera distance along the Z axis based on its pure rotation
+            const offset = new THREE.Vector3(0, 0, cameraDistance).applyQuaternion(orbitQuat);
+            
+            // Set final position
+            camera.position.copy(currentArchCenter).add(offset);
+            
+            // CRITICAL FIX: Directly apply quaternion to camera. No camera.lookAt() required.
+            camera.quaternion.copy(orbitQuat);
+            
+            renderer.render(scene, camera);
+        }
+
+        // --- STL Export ---
+        document.getElementById('btn-export').addEventListener('click', () => {
+            const pos = archMesh.geometry.attributes.position;
+            const count = pos.count / 3;
+            const buffer = new ArrayBuffer(84 + 50 * count);
+            const view = new DataView(buffer);
+            view.setUint32(80, count, true);
+            let off = 84;
+            for (let i = 0; i < count; i++) {
+                const p1 = new THREE.Vector3().fromBufferAttribute(pos, i * 3);
+                const p2 = new THREE.Vector3().fromBufferAttribute(pos, i * 3 + 1);
+                const p3 = new THREE.Vector3().fromBufferAttribute(pos, i * 3 + 2);
+                const n = new THREE.Vector3().crossVectors(p3.clone().sub(p2), p1.clone().sub(p2)).normalize();
+                view.setFloat32(off, n.x, true); view.setFloat32(off+4, n.y, true); view.setFloat32(off+8, n.z, true);
+                view.setFloat32(off+12, p1.x, true); view.setFloat32(off+16, p1.y, true); view.setFloat32(off+20, p1.z, true);
+                view.setFloat32(off+24, p2.x, true); view.setFloat32(off+28, p2.y, true); view.setFloat32(off+32, p2.z, true);
+                view.setFloat32(off+36, p3.x, true); view.setFloat32(off+40, p3.y, true); view.setFloat32(off+44, p3.z, true);
+                off += 50;
+            }
+            const blob = new Blob([buffer], { type: "application/octet-stream" });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `catenary_arch.stl`;
+            link.click();
+        });
+
+        window.onload = () => {
+            generateArchGeometry();
+            animate();
+        };
+    </script>
+</body>
+</html>
+

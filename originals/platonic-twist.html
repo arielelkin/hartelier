@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Platonic Twist Sculpture Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <style>
+        body { overscroll-behavior-y: none; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        
+        .btn-toggle {
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .btn-toggle.active {
+            background-color: #0ea5e9; /* Tailwind sky-500 */
+            border-color: #bae6fd; /* Tailwind sky-200 */
+            color: white;
+        }
+        .btn-toggle:not(.active) {
+            background-color: #374151; /* Tailwind gray-700 */
+            color: #d1d5db; /* Tailwind gray-300 */
+        }
+        .btn-toggle:not(.active):hover {
+            background-color: #4b5563; /* Tailwind gray-600 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white overflow-hidden h-screen w-full flex flex-col md:flex-row select-none font-sans">
+
+    <!-- Sidebar Controls -->
+    <div id="sidebar" class="w-full md:w-80 h-[45vh] md:h-full flex-shrink-0 flex flex-col border-b md:border-b-0 md:border-r border-gray-700 bg-gray-800 relative z-10 overflow-y-auto">
+        <div class="p-6 flex flex-col space-y-6">
+            <h1 class="text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-indigo-500">
+                Platonic Twists
+            </h1>
+
+            <!-- Platonic Solids Selection -->
+            <div>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Base Polyhedron</h2>
+                <div class="grid grid-cols-2 gap-2" id="solid-buttons">
+                    <button class="btn-toggle py-2 rounded font-medium" data-solid="Cube">Cube</button>
+                    <button class="btn-toggle py-2 rounded font-medium" data-solid="Tetrahedron">Tetrahedron</button>
+                    <button class="btn-toggle py-2 rounded font-medium" data-solid="Octahedron">Octahedron</button>
+                    <button class="btn-toggle py-2 rounded font-medium" data-solid="Dodecahedron">Dodecahedron</button>
+                    <button class="btn-toggle active py-2 rounded font-medium col-span-2" data-solid="Icosahedron">Icosahedron</button>
+                </div>
+            </div>
+
+            <!-- Twist Direction -->
+            <div>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Twist Direction</h2>
+                <div class="flex space-x-2" id="twist-buttons">
+                    <button class="btn-toggle active py-2 flex-1 rounded font-medium" data-dir="right">Right Handed</button>
+                    <button class="btn-toggle py-2 flex-1 rounded font-medium" data-dir="left">Left Handed</button>
+                </div>
+            </div>
+
+            <!-- Sliders -->
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-sm font-medium text-gray-300">Face Shrink Factor</label>
+                        <span id="shrink-val" class="text-sm font-bold text-sky-400">0.70</span>
+                    </div>
+                    <input type="range" id="shrink-slider" min="0.4" max="0.95" step="0.05" value="0.7" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-sky-500">
+                </div>
+
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-sm font-medium text-gray-300">Thickness</label>
+                        <span id="thick-val" class="text-sm font-bold text-sky-400">0.08</span>
+                    </div>
+                    <input type="range" id="thick-slider" min="0.01" max="0.3" step="0.01" value="0.08" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-sky-500">
+                </div>
+            </div>
+
+            <!-- Download -->
+            <div class="pt-4 border-t border-gray-700">
+                <button id="export-btn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded transition-colors shadow-lg">
+                    Download STL
+                </button>
+            </div>
+            
+            <div class="text-xs text-gray-500 pt-2 text-center">
+                Drag to rotate. Scroll/Pinch to zoom.
+            </div>
+        </div>
+    </div>
+
+    <!-- Adjustable Boundary (Desktop only) -->
+    <div id="resizer" class="hidden md:block w-1 hover:w-2 bg-gray-700 hover:bg-sky-500 cursor-col-resize transition-all z-20 flex-shrink-0"></div>
+
+    <!-- 3D Display -->
+    <div id="canvas-container" class="flex-grow relative h-[55vh] md:h-full z-0 touch-none outline-none" tabindex="0">
+        <!-- ThreeJS Canvas injected here -->
+    </div>
+
+    <script>
+        // --- Geometry Engine --- //
+
+        // Extracts true, properly ordered polygons from a triangulated non-indexed geometry
+        function extractPolygons(threeGeometry) {
+            const pos = threeGeometry.attributes.position.array;
+            const numTriangles = pos.length / 9;
+            const triangles = [];
+            
+            for (let i = 0; i < numTriangles; i++) {
+                const v0 = new THREE.Vector3(pos[i*9], pos[i*9+1], pos[i*9+2]);
+                const v1 = new THREE.Vector3(pos[i*9+3], pos[i*9+4], pos[i*9+5]);
+                const v2 = new THREE.Vector3(pos[i*9+6], pos[i*9+7], pos[i*9+8]);
+                const normal = new THREE.Vector3().crossVectors(
+                    new THREE.Vector3().subVectors(v1, v0),
+                    new THREE.Vector3().subVectors(v2, v0)
+                ).normalize();
+                triangles.push({v0, v1, v2, normal});
+            }
+
+            const groups = [];
+            for (const tri of triangles) {
+                let found = false;
+                for (const group of groups) {
+                    if (group.normal.dot(tri.normal) > 0.999) {
+                        group.triangles.push(tri);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) groups.push({ normal: tri.normal.clone(), triangles: [tri] });
+            }
+
+            const polygons = [];
+            const vToKey = (v) => `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`;
+
+            for (const group of groups) {
+                const edgeMap = {}; 
+                for (const tri of group.triangles) {
+                    const addDirectedEdge = (va, vb) => {
+                        const keyA = vToKey(va);
+                        const keyB = vToKey(vb);
+                        const edgeKey = `${keyA}|${keyB}`;
+                        const revKey = `${keyB}|${keyA}`;
+                        if (edgeMap[revKey]) {
+                            delete edgeMap[revKey]; // Interior edges cancel out
+                        } else {
+                            edgeMap[edgeKey] = { va, vb, keyB };
+                        }
+                    };
+                    addDirectedEdge(tri.v0, tri.v1);
+                    addDirectedEdge(tri.v1, tri.v2);
+                    addDirectedEdge(tri.v2, tri.v0);
+                }
+
+                const boundary = Object.values(edgeMap);
+                if (boundary.length === 0) continue;
+
+                const polygon = [];
+                let currentEdge = boundary[0];
+                const startKey = vToKey(currentEdge.va);
+
+                while(true) {
+                    polygon.push(currentEdge.va);
+                    const nextKey = currentEdge.keyB;
+                    if (nextKey === startKey) break;
+
+                    let foundNext = false;
+                    for (const key in edgeMap) {
+                        if (key.startsWith(nextKey + "|")) {
+                            currentEdge = edgeMap[key];
+                            foundNext = true;
+                            break;
+                        }
+                    }
+                    if (!foundNext || polygon.length > boundary.length) break;
+                }
+                polygons.push(polygon);
+            }
+            return polygons;
+        }
+
+        function buildSculpture(polyName, shrinkFactor, thickness, twistDirection) {
+            let geom;
+            switch(polyName) {
+                case 'Tetrahedron': geom = new THREE.TetrahedronGeometry(1.5); break;
+                case 'Cube': geom = new THREE.BoxGeometry(1.5, 1.5, 1.5); break;
+                case 'Octahedron': geom = new THREE.OctahedronGeometry(1.5); break;
+                case 'Dodecahedron': geom = new THREE.DodecahedronGeometry(1.5); break;
+                case 'Icosahedron': geom = new THREE.IcosahedronGeometry(1.5); break;
+            }
+            geom = geom.toNonIndexed();
+            geom.computeVertexNormals();
+
+            const faces = extractPolygons(geom);
+            const edgeMap = {};
+
+            // Map edges globally to identify neighbors
+            for (let i = 0; i < faces.length; i++) {
+                const f = faces[i];
+                for (let j = 0; j < f.length; j++) {
+                    const va = f[j];
+                    const vb = f[(j+1)%f.length];
+                    const ka = `${va.x.toFixed(4)},${va.y.toFixed(4)},${va.z.toFixed(4)}`;
+                    const kb = `${vb.x.toFixed(4)},${vb.y.toFixed(4)},${vb.z.toFixed(4)}`;
+
+                    const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+                    if (!edgeMap[key]) edgeMap[key] = [];
+                    edgeMap[key].push({ faceIndex: i, edgeIndex: j, va, vb });
+                }
+            }
+
+            const vertices = [];
+            const addTriangle = (p1, p2, p3) => {
+                vertices.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+            };
+            const addQuad = (p1, p2, p3, p4) => {
+                addTriangle(p1, p2, p3);
+                addTriangle(p1, p3, p4);
+            };
+
+            const shrunkFaces = [];
+            const faceNormals = [];
+
+            // 1. Build Thick Shrunk Faces
+            for (let i = 0; i < faces.length; i++) {
+                const f = faces[i];
+                let centroid = new THREE.Vector3();
+                for (const v of f) centroid.add(v);
+                centroid.divideScalar(f.length);
+
+                const sf = f.map(v => new THREE.Vector3().lerpVectors(centroid, v, 1 - shrinkFactor));
+                shrunkFaces.push(sf);
+
+                const normal = new THREE.Vector3().subVectors(f[1], f[0]).cross(new THREE.Vector3().subVectors(f[2], f[0])).normalize();
+                faceNormals.push(normal);
+
+                const outer = sf.map(v => v.clone().addScaledVector(normal, thickness / 2));
+                const inner = sf.map(v => v.clone().addScaledVector(normal, -thickness / 2));
+
+                // Triangulate cap
+                for (let j = 1; j < f.length - 1; j++) {
+                    addTriangle(outer[0], outer[j], outer[j+1]); // Outer
+                    addTriangle(inner[0], inner[j+1], inner[j]); // Inner (reversed)
+                }
+
+                // Side walls
+                for (let j = 0; j < f.length; j++) {
+                    const next = (j + 1) % f.length;
+                    addQuad(outer[j], inner[j], inner[next], outer[next]);
+                }
+            }
+
+            // 2. Build Twisted Ribbons connecting neighbors
+            for (const key in edgeMap) {
+                const pair = edgeMap[key];
+                if (pair.length !== 2) continue; // Safety check
+                
+                const sideA = pair[0];
+                const sideB = pair[1];
+
+                const fA = shrunkFaces[sideA.faceIndex];
+                const fB = shrunkFaces[sideB.faceIndex];
+                const nA = faceNormals[sideA.faceIndex];
+                const nB = faceNormals[sideB.faceIndex];
+
+                const vA1 = fA[sideA.edgeIndex];
+                const vA2 = fA[(sideA.edgeIndex + 1) % fA.length];
+                const vB1 = fB[sideB.edgeIndex];
+                const vB2 = fB[(sideB.edgeIndex + 1) % fB.length];
+
+                const uA = new THREE.Vector3().subVectors(vA2, vA1).normalize();
+                const uB = new THREE.Vector3().subVectors(vB2, vB1).normalize();
+
+                const mA = new THREE.Vector3().addVectors(vA1, vA2).multiplyScalar(0.5);
+                const mB = new THREE.Vector3().addVectors(vB1, vB2).multiplyScalar(0.5);
+
+                const zA = new THREE.Vector3().crossVectors(uA, nA).normalize();
+                const zB = new THREE.Vector3().crossVectors(uB, nB).normalize();
+
+                // Bezier Curve connecting midpoints, ballooning outwards
+                const k = mA.distanceTo(mB) * 0.5;
+                const p0 = mA;
+                const p1 = mA.clone().addScaledVector(zA, k);
+                const p2 = mB.clone().addScaledVector(zB, k);
+                const p3 = mB;
+
+                const getCurve = (t) => {
+                    const mt = 1 - t;
+                    return new THREE.Vector3()
+                        .addScaledVector(p0, mt * mt * mt)
+                        .addScaledVector(p1, 3 * mt * mt * t)
+                        .addScaledVector(p2, 3 * mt * t * t)
+                        .addScaledVector(p3, t * t * t);
+                };
+
+                // Source Frame Matrix
+                const matA = new THREE.Matrix4().makeBasis(uA, nA, zA);
+                const qA = new THREE.Quaternion().setFromRotationMatrix(matA);
+
+                // Target Frame Matrix (aligned for cross-connection)
+                const matB_target = new THREE.Matrix4().makeBasis(uB.clone().negate(), nB, zB.clone().negate());
+                let qTarget = new THREE.Quaternion().setFromRotationMatrix(matB_target);
+
+                if (qA.dot(qTarget) < 0) {
+                    qTarget.set(-qTarget.x, -qTarget.y, -qTarget.z, -qTarget.w);
+                }
+
+                const segments = Math.max(12, Math.floor(20 * (shrinkFactor + 0.5))); // Adaptive detail
+                const L = vA1.distanceTo(vA2);
+                const T = thickness;
+                const twistMult = twistDirection === 'right' ? 1 : -1;
+
+                let prevRing = null;
+
+                // Sweep the ribbon
+                for (let i = 0; i <= segments; i++) {
+                    const t = i / segments;
+                    const c = getCurve(t);
+
+                    const qBase = qA.clone().slerp(qTarget, t);
+                    const qTwist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), t * Math.PI * twistMult);
+                    const qFinal = qBase.multiply(qTwist);
+
+                    const r1 = new THREE.Vector3(L/2, T/2, 0).applyQuaternion(qFinal).add(c);
+                    const r2 = new THREE.Vector3(-L/2, T/2, 0).applyQuaternion(qFinal).add(c);
+                    const r3 = new THREE.Vector3(-L/2, -T/2, 0).applyQuaternion(qFinal).add(c);
+                    const r4 = new THREE.Vector3(L/2, -T/2, 0).applyQuaternion(qFinal).add(c);
+
+                    const ring = [r1, r2, r3, r4];
+
+                    if (prevRing) {
+                        addQuad(prevRing[0], prevRing[1], ring[1], ring[0]); // Top
+                        addQuad(prevRing[1], prevRing[2], ring[2], ring[1]); // Left
+                        addQuad(prevRing[2], prevRing[3], ring[3], ring[2]); // Bottom
+                        addQuad(prevRing[3], prevRing[0], ring[0], ring[3]); // Right
+                    } else {
+                        // Start Cap (safety for STL solidity)
+                        addQuad(ring[1], ring[0], ring[3], ring[2]); 
+                    }
+                    if (i === segments) {
+                        // End Cap
+                        addQuad(ring[0], ring[1], ring[2], ring[3]); 
+                    }
+                    prevRing = ring;
+                }
+            }
+
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.computeVertexNormals(); // Generates crisp flat shading
+            return geometry;
+        }
+
+        // --- App State & 3D Initialization --- //
+        
+        let state = {
+            solid: 'Icosahedron',
+            twist: 'right',
+            shrink: 0.7,
+            thickness: 0.08
+        };
+
+        let scene, camera, renderer, sculptureMesh;
+        const trackballGroup = new THREE.Group();
+
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#111827'); // Tailwind gray-900
+
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.z = 6;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            scene.add(trackballGroup);
+
+            // Lighting setup for highlighting geometric edges
+            const ambient = new THREE.AmbientLight(0xffffff, 0.3);
+            scene.add(ambient);
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            keyLight.position.set(5, 5, 5);
+            scene.add(keyLight);
+
+            const fillLight = new THREE.DirectionalLight(0xffffff, 0.4);
+            fillLight.position.set(-5, -3, 2);
+            scene.add(fillLight);
+            
+            const backLight = new THREE.DirectionalLight(0xffffff, 0.2);
+            backLight.position.set(0, 5, -5);
+            scene.add(backLight);
+
+            setupInteraction();
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function updateSculpture() {
+            if (sculptureMesh) {
+                trackballGroup.remove(sculptureMesh);
+                sculptureMesh.geometry.dispose();
+                sculptureMesh.material.dispose();
+            }
+
+            const geom = buildSculpture(state.solid, state.shrink, state.thickness, state.twist);
+            const mat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8, // Sky-400
+                roughness: 0.4,
+                metalness: 0.1,
+                flatShading: true,
+                side: THREE.DoubleSide
+            });
+
+            sculptureMesh = new THREE.Mesh(geom, mat);
+            trackballGroup.add(sculptureMesh);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        // --- Quaternion Trackball & Touch Interactions --- //
+
+        function setupInteraction() {
+            const domElement = renderer.domElement;
+            let isDragging = false;
+            let lastVec = null;
+            let initialPinchDist
+ = null;
+            let initialCamZ = null;
+
+            function getMouseOnCircle(pageX, pageY) {
+                const rect = domElement.getBoundingClientRect();
+                let x = (pageX - rect.left - rect.width / 2) / (rect.width / 2);
+                let y = (rect.height / 2 - (pageY - rect.top)) / (rect.height / 2);
+                const length = Math.sqrt(x*x + y*y);
+                if (length > 1) { x /= length; y /= length; }
+                const z = Math.max(0, 1 - x*x - y*y);
+                return new THREE.Vector3(x, y, Math.sqrt(z)).normalize();
+            }
+
+            // Mouse Events
+            domElement.addEventListener('pointerdown', (e) => {
+                if (e.pointerType !== 'mouse') return;
+                isDragging = true;
+                lastVec = getMouseOnCircle(e.clientX, e.clientY);
+                domElement.setPointerCapture(e.pointerId);
+            });
+
+            domElement.addEventListener('pointermove', (e) => {
+                if (e.pointerType !== 'mouse' || !isDragging || !lastVec) return;
+                const curVec = getMouseOnCircle(e.clientX, e.clientY);
+                const axis = new THREE.Vector3().crossVectors(lastVec, curVec);
+                const angle = lastVec.angleTo(curVec) * 2.5; // Sensitivity modifier
+                
+                if (angle > 0.0001) {
+                    const q = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), angle);
+                    trackballGroup.quaternion.premultiply(q);
+                    lastVec = curVec;
+                }
+            });
+
+            domElement.addEventListener('pointerup', (e) => {
+                if (e.pointerType !== 'mouse') return;
+                isDragging = false;
+                domElement.releasePointerCapture(e.pointerId);
+            });
+
+            domElement.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camera.position.z *= (1 + e.deltaY * 0.001);
+                camera.position.z = Math.max(1, Math.min(camera.position.z, 20));
+            }, { passive: false });
+
+            // Touch Events (Multi-touch support)
+            domElement.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    lastVec = getMouseOnCircle(e.touches[0].clientX, e.touches[0].clientY);
+                } else if (e.touches.length === 2) {
+                    isDragging = false; // Cancel rotation on pinch
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    initialPinchDist = Math.sqrt(dx*dx + dy*dy);
+                    initialCamZ = camera.position.z;
+                }
+            }, { passive: false });
+
+            domElement.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 1 && isDragging && lastVec) {
+                    const curVec = getMouseOnCircle(e.touches[0].clientX, e.touches[0].clientY);
+                    const axis = new THREE.Vector3().crossVectors(lastVec, curVec);
+                    const angle = lastVec.angleTo(curVec) * 2.5;
+                    if (angle > 0.0001) {
+                        const q = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), angle);
+                        trackballGroup.quaternion.premultiply(q);
+                        lastVec = curVec;
+                    }
+                } else if (e.touches.length === 2 && initialPinchDist) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist > 0) {
+                        const scale = initialPinchDist / dist;
+                        camera.position.z = Math.max(1, Math.min(initialCamZ * scale, 20));
+                    }
+                }
+            }, { passive: false });
+
+            domElement.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 0) {
+                    isDragging = false;
+                    initialPinchDist = null;
+                } else if (e.touches.length === 1) {
+                    // Re-init single finger rotate if one finger is lifted
+                    isDragging = true;
+                    lastVec = getMouseOnCircle(e.touches[0].clientX, e.touches[0].clientY);
+                    initialPinchDist = null;
+                }
+            }, { passive: false });
+        }
+
+        // --- UI Logic & Resizer --- //
+
+        function setupUI() {
+            // Button Toggles
+            const bindGroup = (parentId, stateKey, updateFunc) => {
+                const container = document.getElementById(parentId);
+                const buttons = container.querySelectorAll('.btn-toggle');
+                buttons.forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        buttons.forEach(b => b.classList.remove('active'));
+                        e.target.classList.add('active');
+                        state[stateKey] = e.target.getAttribute(stateKey === 'solid' ? 'data-solid' : 'data-dir');
+                        updateFunc();
+                    });
+                });
+            };
+
+            bindGroup('solid-buttons', 'solid', updateSculpture);
+            bindGroup('twist-buttons', 'twist', updateSculpture);
+
+            // Sliders
+            const shrinkSlider = document.getElementById('shrink-slider');
+            const shrinkVal = document.getElementById('shrink-val');
+            shrinkSlider.addEventListener('input', (e) => {
+                state.shrink = parseFloat(e.target.value);
+                shrinkVal.textContent = state.shrink.toFixed(2);
+                updateSculpture();
+            });
+
+            const thickSlider = document.getElementById('thick-slider');
+            const thickVal = document.getElementById('thick-val');
+            thickSlider.addEventListener('input', (e) => {
+                state.thickness = parseFloat(e.target.value);
+                thickVal.textContent = state.thickness.toFixed(2);
+                updateSculpture();
+            });
+
+            // Resizer Logic (Desktop)
+            const sidebar = document.getElementById('sidebar');
+            const resizer = document.getElementById('resizer');
+            let isResizing = false;
+
+            resizer.addEventListener('mousedown', () => { isResizing = true; document.body.style.cursor = 'col-resize'; });
+            document.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                const newWidth = Math.max(200, Math.min(e.clientX, window.innerWidth - 300));
+                sidebar.style.width = newWidth + 'px';
+                onWindowResize();
+            });
+            document.addEventListener('mouseup', () => {
+                if (isResizing) {
+                    isResizing = false;
+                    document.body.style.cursor = 'default';
+                }
+            });
+
+            // STL Export
+            document.getElementById('export-btn').addEventListener('click', () => {
+                if (!sculptureMesh || typeof THREE.STLExporter === 'undefined') {
+                    alert('STLExporter is not fully loaded yet. Please try again.');
+                    return;
+                }
+                const exporter = new THREE.STLExporter();
+                const stlString = exporter.parse(scene);
+                const blob = new Blob([stlString], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `Twisted_${state.solid}.stl`;
+                link.click();
+                URL.revokeObjectURL(url);
+            });
+        }
+
+        // --- Start Application --- //
+        window.onload = () => {
+            initThree();
+            setupUI();
+            updateSculpture();
+            animate();
+        };
+    </script>
+</body>
+</html>
+

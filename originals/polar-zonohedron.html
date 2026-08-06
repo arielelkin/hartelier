@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Polar Zonohedron Designer</title>
+    <style>
+        :root {
+            --bg-color: #f4f4f9;
+            --panel-bg: #ffffff;
+            --text-color: #333;
+            --accent: #0066cc;
+            --border: #ccc;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            overflow: hidden; /* Prevent body scroll, let panels scroll */
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: row;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .panel {
+            background-color: var(--panel-bg);
+            box-sizing: border-box;
+            overflow: auto;
+            position: relative;
+        }
+
+        #controls-panel {
+            flex: 0 0 300px;
+            min-width: 200px;
+            padding: 12px 15px;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        #view3d-panel {
+            flex: 1 1 0%;
+            min-width: 200px;
+            min-height: 0; /* Critical for flexbox sizing with canvas */
+            background-color: #000033; /* Dark blue background */
+            position: relative;
+            overflow: hidden; /* Prevents canvas from breaking layout */
+        }
+
+        #view2d-panel {
+            flex: 0 0 350px;
+            min-width: 200px;
+            background-color: #ffffff; /* White background for 2D */
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        /* Resizer styles */
+        .resizer {
+            background-color: #ddd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+        
+        .resizer-h {
+            width: 8px;
+            cursor: col-resize;
+            border-left: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+        }
+
+        .resizer-v {
+            height: 8px;
+            cursor: row-resize;
+            border-top: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+            display: none; /* Hidden on desktop */
+        }
+
+        .resizer::after {
+            content: "";
+            display: block;
+            background-color: #aaa;
+        }
+        .resizer-h::after { width: 2px; height: 20px; }
+        .resizer-v::after { height: 2px; width: 20px; }
+
+        /* Controls styling */
+        h2 { margin: 0; font-size: 1.5rem; color: var(--accent); line-height: 1.2; }
+        .reference-link { font-size: 0.85rem; color: var(--accent); text-decoration: none; margin-bottom: 2px; display: inline-block; }
+        .reference-link:hover { text-decoration: underline; }
+        .control-group { display: flex; flex-direction: column; gap: 2px; }
+        .control-header { display: flex; justify-content: space-between; font-weight: bold; font-size: 0.9rem;}
+        input[type=range] { width: 100%; cursor: pointer; margin: 4px 0; }
+        button {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background-color 0.2s;
+            margin-top: 2px;
+        }
+        button:hover { background-color: #005bb5; }
+
+        /* Canvas styling */
+        canvas { 
+            display: block; 
+            width: 100%; 
+            height: 100%; 
+            outline: none; 
+            touch-action: none; /* Prevents browser scroll/pinch to allow smooth 3D interaction */
+        }
+        
+        #svg-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #svg-container svg {
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        /* Responsive Layout */
+        @media (max-width: 800px) {
+            #app-container { flex-direction: column; }
+            #controls-panel { flex: 0 0 auto; height: 35vh; border-right: none; border-bottom: 1px solid var(--border); }
+            #view3d-panel { flex: 1 1 auto; height: 40vh; }
+            #view2d-panel { flex: 0 0 auto; height: 25vh; border-left: none; border-top: 1px solid var(--border); }
+            .resizer-h { display: none; }
+            .resizer-v { display: flex; }
+        }
+    </style>
+    <!-- Include Three.js from CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="controls-panel" class="panel">
+        <h2>Polar Zonohedron</h2>
+        <a class="reference-link" href="https://archive.bridgesmathart.org/2021/bridges2021-7.pdf" target="_blank" rel="noopener noreferrer">Bridges 2021 Reference Paper</a>
+        
+        <div class="control-group">
+            <div class="control-header">
+                <label for="n-slider">n-fold Symmetry:</label>
+                <span id="n-val">10</span>
+            </div>
+            <input type="range" id="n-slider" min="3" max="24" value="10" step="1">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <label for="rib-slider">Rib Angle (&deg;):</label>
+                <span id="rib-val">35.26</span>
+            </div>
+            <input type="range" id="rib-slider" min="0" max="90" value="35.26" step="0.01">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <label for="opening-slider">Opening Size (%):</label>
+                <span id="opening-val">50</span>
+            </div>
+            <input type="range" id="opening-slider" min="1" max="99" value="50" step="1">
+        </div>
+
+        <button id="btn-dl-templates">Download Face Templates (SVG)</button>
+        <button id="btn-dl-chain">Download Unfolded Chain (SVG)</button>
+    </div>
+
+    <div class="resizer resizer-h" id="resizer1-h"></div>
+    <div class="resizer resizer-v" id="resizer1-v"></div>
+
+    <div id="view3d-panel" class="panel">
+        <canvas id="canvas3d"></canvas>
+    </div>
+
+    <div class="resizer resizer-h" id="resizer2-h"></div>
+    <div class="resizer resizer-v" id="resizer2-v"></div>
+
+    <div id="view2d-panel" class="panel">
+        <div id="svg-container"></div>
+    </div>
+</div>
+
+<script>
+    // --- State Variables ---
+    let params = {
+        n: 10,
+        ribAngle: 35.26,
+        openingSize: 50
+    };
+
+    let svgChainString = "";
+    let svgTemplatesString = "";
+
+    // --- DOM Elements ---
+    const nSlider = document.getElementById('n-slider');
+    const ribSlider = document.getElementById('rib-slider');
+    const openingSlider = document.getElementById('opening-slider');
+    const nVal = document.getElementById('n-val');
+    const ribVal = document.getElementById('rib-val');
+    const openingVal = document.getElementById('opening-val');
+    const svgContainer = document.getElementById('svg-container');
+
+    // --- Three.js Setup ---
+    const canvas3d = document.getElementById('canvas3d');
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+
+    const scene = new THREE.Scene();
+    
+    // Camera
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+    camera.position.z = 15;
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+    
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.6);
+    dirLight1.position.set(10, 10, 15);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.3);
+    dirLight2.position.set(-10, -10, -15);
+    scene.add(dirLight2);
+
+    // Group to hold the zonohedron (for rotation)
+    const zonohedronGroup = new THREE.Group();
+    scene.add(zonohedronGroup);
+
+    // Materials
+    const faceMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffd700, // Yellow
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+        roughness: 0.4,
+        metalness: 0.1
+    });
+
+    const edgeMaterial = new THREE.LineBasicMaterial({
+        color: 0x000000, // Black
+        linewidth: 2
+    });
+
+    let currentMesh = null;
+    let currentEdges = null;
+
+    // --- Core Logic: Geometry Generation ---
+    function updateModel() {
+        // Clear old meshes
+        if (currentMesh) {
+            zonohedronGroup.remove(currentMesh);
+            currentMesh.geometry.dispose();
+        }
+        if (currentEdges) {
+            zonohedronGroup.remove(currentEdges);
+            currentEdges.geometry.dispose();
+        }
+
+        // Math Constants
+        const n = params.n;
+        // clamp angle to avoid complete collapse
+        let angleDeg = Math.max(0.1, Math.min(89.9, params.ribAngle)); 
+        const theta = angleDeg * Math.PI / 180;
+        const s = params.openingSize / 100;
+
+        // Generate base vectors
+        let vectors = [];
+        for (let m = 0; m < n; m++) {
+            let phi = 2 * Math.PI * m / n;
+            vectors.push(new THREE.Vector3(
+                Math.cos(theta) * Math.cos(phi),
+                Math.cos(theta) * Math.sin(phi),
+                Math.sin(theta)
+
+            ));
+        }
+
+        // Build Geometry
+        const positions = [];
+        const normals = [];
+        const linePositions = [];
+
+        function addQuad(p0, p1, p2, p3, normal) {
+            // tri 1
+            positions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+            normals.push(normal.x, normal.y, normal.z, normal.x, normal.y, normal.z, normal.x, normal.y, normal.z);
+            // tri 2
+            positions.push(p0.x, p0.y, p0.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+            normals.push(normal.x, normal.y, normal.z, normal.x, normal.y, normal.z, normal.x, normal.y, normal.z);
+        }
+
+        function addEdge(p0, p1) {
+            linePositions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+        }
+
+        function processFace(V0, V1, V2, V3, normal) {
+            let C = new THREE.Vector3().add(V0).add(V1).add(V2).add(V3).multiplyScalar(0.25);
+            
+            let Q0 = new THREE.Vector3().lerpVectors(C, V0, s);
+            let Q1 = new THREE.Vector3().lerpVectors(C, V1, s);
+            let Q2 = new THREE.Vector3().lerpVectors(C, V2, s);
+            let Q3 = new THREE.Vector3().lerpVectors(C, V3, s);
+
+            // 4 quads forming the rim
+            addQuad(V0, V1, Q1, Q0, normal);
+            addQuad(V1, V2, Q2, Q1, normal);
+            addQuad(V2, V3, Q3, Q2, normal);
+            addQuad(V3, V0, Q0, Q3, normal);
+
+            // Outer edges
+            addEdge(V0, V1);
+            addEdge(V1, V2);
+            addEdge(V2, V3);
+            addEdge(V3, V0);
+
+            // Inner hole edges
+            addEdge(Q0, Q1);
+            addEdge(Q1, Q2);
+            addEdge(Q2, Q3);
+            addEdge(Q3, Q0);
+        }
+
+        for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+                let vi = vectors[i];
+                let vj = vectors[j];
+                let normal = new THREE.Vector3().crossVectors(vi, vj);
+                if (normal.lengthSq() < 1e-10) continue;
+                normal.normalize();
+
+                let sumPos = new THREE.Vector3();
+                let sumNeg = new THREE.Vector3();
+
+                for (let k = 0; k < n; k++) {
+                    if (k === i || k === j) continue;
+                    let vk = vectors[k];
+                    let dot = normal.dot(vk);
+                    if (dot > 1e-8) {
+                        sumPos.add(vk);
+                        sumNeg.sub(vk);
+                    } else if (dot < -1e-8) {
+                        sumPos.sub(vk);
+                        sumNeg.add(vk);
+                    }
+                }
+
+                let basePos = sumPos.multiplyScalar(0.5);
+                let baseNeg = sumNeg.multiplyScalar(0.5);
+
+                // Top Face (+Normal)
+                let t0 = basePos.clone().addScaledVector(vi, 0.5).addScaledVector(vj, -0.5);
+                let t1 = basePos.clone().addScaledVector(vi, 0.5).addScaledVector(vj, 0.5);
+                let t2 = basePos.clone().addScaledVector(vi, -0.5).addScaledVector(vj, 0.5);
+                let t3 = basePos.clone().addScaledVector(vi, -0.5).addScaledVector(vj, -0.5);
+                
+                let testNormalTop = new THREE.Vector3().subVectors(t1, t0).cross(new THREE.Vector3().subVectors(t2, t1));
+                if (testNormalTop.dot(normal) < 0) {
+                    processFace(t0, t3, t2, t1, normal);
+                } else {
+                    processFace(t0, t1, t2, t3, normal);
+                }
+
+                // Bottom Face (-Normal)
+                let b0 = baseNeg.clone().addScaledVector(vi, 0.5).addScaledVector(vj, -0.5);
+                let b1 = baseNeg.clone().addScaledVector(vi, 0.5).addScaledVector(vj, 0.5);
+                let b2 = baseNeg.clone().addScaledVector(vi, -0.5).addScaledVector(vj, 0.5);
+                let b3 = baseNeg.clone().addScaledVector(vi, -0.5).addScaledVector(vj, -0.5);
+                
+                let testNormalBot = new THREE.Vector3().subVectors(b1, b0).cross(new THREE.Vector3().subVectors(b2, b1));
+                let negNormal = normal.clone().negate();
+                if (testNormalBot.dot(negNormal) < 0) {
+                    processFace(b0, b3, b2, b1, negNormal);
+                } else {
+                    processFace(b0, b1, b2, b3, negNormal);
+                }
+            }
+        }
+
+        // Create Mesh & Lines
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        currentMesh = new THREE.Mesh(geom, faceMaterial);
+        zonohedronGroup.add(currentMesh);
+
+        const edgeGeom = new THREE.BufferGeometry();
+        edgeGeom.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+        currentEdges = new THREE.LineSegments(edgeGeom, edgeMaterial);
+        zonohedronGroup.add(currentEdges);
+
+        // Adjust camera to fit the object
+        geom.computeBoundingSphere();
+        let radius = geom.boundingSphere ? geom.boundingSphere.radius : 5;
+        camera.position.z = radius * 3;
+
+        generate2DSVGs(n, theta, s);
+    }
+
+    // --- SVG & 2D Generation ---
+    function generate2DSVGs(n, theta, s) {
+        let alphas = [];
+        for (let k = 1; k < n; k++) {
+            let phi = 2 * Math.PI * k / n;
+            let dot = Math.pow(Math.cos(theta), 2) * Math.cos(phi) + Math.pow(Math.sin(theta), 2);
+            // clamp dot to [-1, 1] for safety
+            dot = Math.max(-1, Math.min(1, dot));
+            alphas.push(Math.acos(dot));
+        }
+
+        const L = 50; // Side length
+
+        // --- 1. Chain SVG ---
+        let ptsX = [0];
+        let ptsY = [0];
+        let minX = 0, maxX = 0;
+        let minY = 0, maxY = 0;
+
+        for (let k = 1; k < n; k++) {
+            let a = alphas[k - 1];
+            // Rotated 90 degrees: advance along X mainly (cos), drift along Y (sin)
+            let nextX = ptsX[k - 1] + L * Math.cos(a);
+            let nextY = ptsY[k - 1] + L * Math.sin(a);
+            ptsX.push(nextX);
+            ptsY.push(nextY);
+        }
+
+        // Calculate Bounding Box
+        for (let k = 0; k < n; k++) {
+            minX = Math.min(minX, ptsX[k], ptsX[k] + L);
+            maxX = Math.max(maxX, ptsX[k], ptsX[k] + L);
+            minY = Math.min(minY, ptsY[k]);
+            maxY = Math.max(maxY, ptsY[k]);
+        }
+        
+        let pad = 10;
+        let chainViewBox = `${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}`;
+        
+        let chainSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${chainViewBox}" stroke="black" fill="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">`;
+        
+        for (let k = 1; k < n; k++) {
+            let P0 = { x: ptsX[k - 1], y: ptsY[k - 1] };
+            let P1 = { x: ptsX[k - 1] + L, y: ptsY[k - 1] };
+            let P2 = { x: ptsX[k] + L, y: ptsY[k] };
+            let P3 = { x: ptsX[k], y: ptsY[k] };
+
+            let C = { x: (P0.x + P1.x + P2.x + P3.x) / 4, y: (P0.y + P1.y + P2.y + P3.y) / 4 };
+            
+            let Q0 = { x: C.x + s * (P0.x - C.x), y: C.y + s * (P0.y - C.y) };
+            let Q1 = { x: C.x + s * (P1.x - C.x), y: C.y + s * (P1.y - C.y) };
+            let Q2 = { x: C.x + s * (P2.x - C.x), y: C.y + s * (P2.y - C.y) };
+            let Q3 = { x: C.x + s * (P3.x - C.x), y: C.y + s * (P3.y - C.y) };
+
+            // Top and bottom solid
+            chainSVG += `<line x1="${P1.x}" y1="${P1.y}" x2="${P2.x}" y2="${P2.y}" />`;
+            chainSVG += `<line x1="${P0.x}" y1="${P0.y}" x2="${P3.x}" y2="${P3.y}" />`;
+
+            // Left edge
+            if (k === 1) {
+                chainSVG += `<line x1="${P0.x}" y1="${P0.y}" x2="${P1.x}" y2="${P1.y}" />`;
+            } else {
+                chainSVG += `<line x1="${P0.x}" y1="${P0.y}" x2="${P1.x}" y2="${P1.y}" stroke-dasharray="5,5" />`;
+            }
+
+            // Right edge
+            if (k === n - 1) {
+                chainSVG += `<line x1="${P3.x}" y1="${P3.y}" x2="${P2.x}" y2="${P2.y}" />`;
+            }
+
+            // Inner hole
+            chainSVG += `<polygon points="${Q0.x},${Q0.y} ${Q1.x},${Q1.y} ${Q2.x},${Q2.y} ${Q3.x},${Q3.y}" />`;
+        }
+        chainSVG += `</svg>`;
+        
+        svgChainString = chainSVG;
+        svgContainer.innerHTML = chainSVG;
+
+        // --- 2. Templates SVG ---
+        let t_minX = -pad, t_minY = -pad;
+        let t_maxX = pad, t_maxY = L + pad;
+        let curX = 0;
+        let templatesSVG = `<svg xmlns="http://www.w3.org/2000/svg" stroke="black" fill="none" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">`;
+        
+        let numDistinct = Math.floor(n / 2);
+        for (let k = 1; k <= numDistinct; k++) {
+            let a = alphas[k - 1];
+            
+            // Rotated 90 degrees
+            let P0 = { x: curX, y: 0 };
+            let P1 = { x: curX + L, y: 0 };
+            let P2 = { x: curX + L + L * Math.cos(a), y: L * Math.sin(a) };
+            let P3 = { x: curX + L * Math.cos(a), y: L * Math.sin(a) };
+
+            let C = { x: (P0.x + P1.x + P2.x + P3.x) / 4, y: (P0.y + P1.y + P2.y + P3.y) / 4 };
+            
+            let Q0 = { x: C.x + s * (P0.x - C.x), y: C.y + s * (P0.y - C.y) };
+            let Q1 = { x: C.x + s * (P1.x - C.x), y: C.y + s * (P1.y - C.y) };
+            let Q2 = { x: C.x + s * (P2.x - C.x), y: C.y + s * (P2.y - C.y) };
+            let Q3 = { x: C.x + s * (P3.x - C.x), y: C.y + s * (P3.y - C.y) };
+
+            templatesSVG += `<polygon points="${P0.x},${P0.y} ${P1.x},${P1.y} ${P2.x},${P2.y} ${P3.x},${P3.y}" />`;
+            templatesSVG += `<polygon points="${Q0.x},${Q0.y} ${Q1.x},${Q1.y} ${Q2.x},${Q2.y} ${Q3.x},${Q3.y}" />`;
+
+            t_maxX = Math.max(t_maxX, P0.x + pad, P1.x + pad, P2.x + pad, P3.x + pad);
+            t_minY = Math.min(t_minY, P0.y - pad,
+ P1.y - pad, P2.y - pad, P3.y - pad);
+            t_maxY = Math.max(t_maxY, P0.y + pad, P1.y + pad, P2.y + pad, P3.y + pad);
+
+            let shapeWidth = Math.max(P1.x, P2.x) - Math.min(P0.x, P3.x);
+            curX += shapeWidth + 30; // 30px spacing
+        }
+        
+        let t_width = t_maxX - t_minX;
+        let t_height = t_maxY - t_minY;
+        
+        // Wrap and inject viewBox
+        templatesSVG = templatesSVG.replace('<svg ', `<svg viewBox="${t_minX} ${t_minY} ${t_width} ${t_height}" width="${t_width}px" height="${t_height}px" `);
+        templatesSVG += `</svg>`;
+        
+        svgTemplatesString = templatesSVG;
+    }
+
+    // --- Input Handling ---
+    function onInputsChanged() {
+        params.n = parseInt(nSlider.value);
+        params.ribAngle = parseFloat(ribSlider.value);
+        params.openingSize = parseInt(openingSlider.value);
+
+        nVal.innerText = params.n;
+        ribVal.innerText = params.ribAngle;
+        openingVal.innerText = params.openingSize;
+
+        updateModel();
+    }
+
+    nSlider.addEventListener('input', onInputsChanged);
+    ribSlider.addEventListener('input', onInputsChanged);
+    openingSlider.addEventListener('input', onInputsChanged);
+
+    // --- Downloads ---
+    function downloadSVG(content, filename) {
+        const blob = new Blob([content], {type: "image/svg+xml;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('btn-dl-templates').addEventListener('click', () => {
+        downloadSVG(svgTemplatesString, 'zonohedron_face_templates.svg');
+    });
+
+    document.getElementById('btn-dl-chain').addEventListener('click', () => {
+        downloadSVG(svgChainString, 'zonohedron_chain.svg');
+    });
+
+    // --- Trackball (Rotation & Zoom) ---
+    let isDragging = false;
+    let previousMousePosition = { x: 0, y: 0 };
+    let initialPinchDistance = 0;
+
+    canvas3d.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        previousMousePosition = { x: e.clientX, y: e.clientY };
+        canvas3d.setPointerCapture(e.pointerId);
+    });
+
+    canvas3d.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const deltaX = e.clientX - previousMousePosition.x;
+        const deltaY = e.clientY - previousMousePosition.y;
+
+        const dragSpeed = 0.005;
+        const axis = new THREE.Vector3(deltaY, deltaX, 0).normalize();
+        const angle = Math.sqrt(deltaX * deltaX + deltaY * deltaY) * dragSpeed;
+
+        if (angle > 0) {
+            const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+            zonohedronGroup.quaternion.premultiply(q);
+        }
+        previousMousePosition = { x: e.clientX, y: e.clientY };
+    });
+
+    canvas3d.addEventListener('pointerup', (e) => {
+        isDragging = false;
+        canvas3d.releasePointerCapture(e.pointerId);
+    });
+    
+    canvas3d.addEventListener('pointercancel', (e) => {
+        isDragging = false;
+        canvas3d.releasePointerCapture(e.pointerId);
+    });
+
+    // Zoom via Scroll Wheel
+    canvas3d.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camera.position.z *= (1 + e.deltaY * 0.001);
+        camera.position.z = Math.max(1, Math.min(100, camera.position.z));
+    }, { passive: false });
+
+    // Zoom via Pinch (Touch)
+    canvas3d.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+            isDragging = false; // Cancel drag if pinching
+            initialPinchDistance = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+        }
+    }, { passive: false });
+
+    canvas3d.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2) {
+            e.preventDefault();
+            const currentDist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            const delta = initialPinchDistance - currentDist;
+            camera.position.z *= (1 + delta * 0.01);
+            camera.position.z = Math.max(1, Math.min(100, camera.position.z));
+            initialPinchDistance = currentDist;
+        }
+    }, { passive: false });
+
+    // --- Render Loop ---
+    function animate() {
+        requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+    }
+
+    // --- Resize Handling ---
+    const view3dPanel = document.getElementById('view3d-panel');
+    
+    function resize3D() {
+        const width = view3dPanel.clientWidth;
+        const height = view3dPanel.clientHeight;
+        if (width === 0 || height === 0) return;
+        
+        // Passing 'false' prevents Three.js from setting inline CSS styles, 
+        // avoiding ResizeObserver loop warnings and layout collapsing in Firefox.
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+        // Run resize update inside a requestAnimationFrame to avoid loop limit warnings
+        window.requestAnimationFrame(() => {
+            resize3D();
+        });
+    });
+    resizeObserver.observe(view3dPanel);
+
+    // --- Splitter / Resizer Logic ---
+    function setupResizer(resizerH, resizerV, prevPanel) {
+        let isResizing = false;
+        let isHoriz = false;
+        let startX, startY, startSize;
+
+        const onDown = (e) => {
+            isResizing = true;
+            isHoriz = resizerH.style.display !== 'none' && window.innerWidth > 800;
+            startX = e.clientX || (e.touches && e.touches[0].clientX);
+            startY = e.clientY || (e.touches && e.touches[0].clientY);
+            startSize = isHoriz ? prevPanel.getBoundingClientRect().width : prevPanel.getBoundingClientRect().height;
+            
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+            document.addEventListener('touchmove', onMove, {passive: false});
+            document.addEventListener('touchend', onUp);
+        };
+
+        const onMove = (e) => {
+            if (!isResizing) return;
+            e.preventDefault();
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            
+            if (isHoriz) {
+                const delta = clientX - startX;
+                prevPanel.style.flex = `0 0 ${startSize + delta}px`;
+            } else {
+                const delta = clientY - startY;
+                prevPanel.style.flex = `0 0 ${startSize + delta}px`;
+            }
+            resize3D();
+        };
+
+        const onUp = () => {
+            isResizing = false;
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.removeEventListener('touchmove', onMove);
+            document.removeEventListener('touchend', onUp);
+        };
+
+        resizerH.addEventListener('mousedown', onDown);
+        resizerV.addEventListener('mousedown', onDown);
+        resizerH.addEventListener('touchstart', onDown, {passive: false});
+        resizerV.addEventListener('touchstart', onDown, {passive: false});
+    }
+
+    setupResizer(document.getElementById('resizer1-h'), document.getElementById('resizer1-v'), document.getElementById('controls-panel'));
+    // For panel 2, we actually resize the panel before it (view3d-panel) 
+    // Wait, it's easier to resize view2d-panel but reverse the delta for horizontal
+    function setupResizerRight(resizerH, resizerV, nextPanel) {
+        let isResizing = false;
+        let isHoriz = false;
+        let startX, startY, startSize;
+
+        const onDown = (e) => {
+            isResizing = true;
+            isHoriz = resizerH.style.display !== 'none' && window.innerWidth > 800;
+            startX = e.clientX || (e.touches && e.touches[0].clientX);
+            startY = e.clientY || (e.touches && e.touches[0].clientY);
+            startSize = isHoriz ? nextPanel.getBoundingClientRect().width : nextPanel.getBoundingClientRect().height;
+            
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+            document.addEventListener('touchmove', onMove, {passive: false});
+            document.addEventListener('touchend', onUp);
+        };
+
+        const onMove = (e) => {
+            if (!isResizing) return;
+            e.preventDefault();
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            
+            if (isHoriz) {
+                const delta = startX - clientX; // reversed delta
+                nextPanel.style.flex = `0 0 ${startSize + delta}px`;
+            } else {
+                const delta = startY - clientY; // reversed delta
+                nextPanel.style.flex = `0 0 ${startSize + delta}px`;
+            }
+            resize3D();
+        };
+
+        const onUp = () => {
+            isResizing = false;
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.removeEventListener('touchmove', onMove);
+            document.removeEventListener('touchend', onUp);
+        };
+
+        resizerH.addEventListener('mousedown', onDown);
+        resizerV.addEventListener('mousedown', onDown);
+        resizerH.addEventListener('touchstart', onDown, {passive: false});
+        resizerV.addEventListener('touchstart', onDown, {passive:
+ false});
+    }
+    
+    setupResizerRight(document.getElementById('resizer2-h'), document.getElementById('resizer2-v'), document.getElementById('view2d-panel'));
+
+    // Handle initial orientation & redraws properly
+    window.addEventListener('resize', () => {
+        if(window.innerWidth <= 800) {
+            document.getElementById('controls-panel').style.flex = "0 0 35vh";
+            document.getElementById('view2d-panel').style.flex = "0 0 25vh";
+        } else {
+            document.getElementById('controls-panel').style.flex = "0 0 300px";
+            document.getElementById('view2d-panel').style.flex = "0 0 350px";
+        }
+        resize3D();
+    });
+
+    // --- Init ---
+    updateModel();
+    animate();
+
+</script>
+</body>
+</html>
+

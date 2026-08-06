@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Cylinder Generator</title>
+    <style>
+        :root {
+            --bg-dark: #121212;
+            --bg-panel: #1e1e1e;
+            --accent: #4da6ff;
+            --accent-hover: #3388dd;
+            --text-main: #f0f0f0;
+            --text-muted: #aaaaaa;
+            --border-col: #333333;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #app-header {
+            padding: 8px 16px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border-col);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 2px;
+            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+
+        #app-header h1 {
+            margin: 0;
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+
+        #app-header a {
+            color: var(--accent);
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: color 0.2s;
+        }
+
+        #app-header a:hover {
+            color: var(--accent-hover);
+            text-decoration: underline;
+        }
+
+        #main-container {
+            display: flex;
+            width: 100%;
+            flex: 1;
+            flex-direction: row;
+            overflow: hidden;
+        }
+
+        #left-pane {
+            width: 320px;
+            padding: 12px;
+            background: var(--bg-panel);
+            overflow-y: auto;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        #resizer {
+            width: 6px;
+            background: var(--border-col);
+            cursor: col-resize;
+            flex-shrink: 0;
+            z-index: 10;
+            transition: background 0.2s;
+        }
+
+        #resizer:hover, #resizer:active {
+            background: #555;
+        }
+
+        #right-pane {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #222;
+            touch-action: none; /* Crucial for preventing browser pull-to-refresh/scroll during 3D rotation */
+        }
+
+        #right-pane canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            font-weight: 500;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .val-badge {
+            color: var(--accent);
+            font-family: monospace;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        input[type="file"] {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        input[type="file"]::file-selector-button {
+            background: var(--border-col);
+            color: var(--text-main);
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            transition: background 0.2s;
+        }
+
+        input[type="file"]::file-selector-button:hover {
+            background: #444;
+        }
+
+        button {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 12px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 1rem;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        button:hover {
+            background: var(--accent-hover);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        #preview-canvas {
+            width: 100%;
+            max-width: 280px;
+            aspect-ratio: 1 / 1;
+            border: 2px solid var(--border-col);
+            border-radius: 4px;
+            background: #fff;
+            align-self: center;
+            object-fit: contain;
+        }
+
+        /* Responsive Layout for Mobile */
+        @media (max-width: 768px) {
+            #main-container {
+                flex-direction: column;
+            }
+            #left-pane {
+                width: 100% !important;
+                height: 45%;
+                flex: none;
+                gap: 10px;
+            }
+            #resizer {
+                width: 100%;
+                height: 6px;
+                cursor: row-resize;
+            }
+            #preview-canvas {
+                max-width: 180px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app-header">
+        <h1>Cylinder Generator</h1>
+        <a href="https://archive.bridgesmathart.org/2013/bridges2013-311.pdf" target="_blank" title="Reference Paper">Read the Bridges 2013 Paper</a>
+    </div>
+    
+    <div id="main-container">
+        <div id="left-pane">
+            <canvas id="preview-canvas" width="512" height="512"></canvas>
+            
+            <div class="control-group">
+                <label for="image-upload">Upload Pattern Image:</label>
+                <input type="file" id="image-upload" accept="image/png, image/jpeg, image/webp">
+            </div>
+            
+            <div class="control-group">
+                <label for="alpha-slider">
+                    <span>Relief Depth (&alpha;)</span>
+                    <span id="alpha-val" class="val-badge">2.0</span>
+                </label>
+                <input type="range" id="alpha-slider" min="-5" max="5" step="0.1" value="2.0">
+            </div>
+            
+            <div class="control-group">
+                <label for="res-slider">
+                    <span>Mesh Resolution</span>
+                    <span id="res-val" class="val-badge">50%</span>
+                </label>
+                <input type="range" id="res-slider" min="10" max="100" step="1" value="50">
+            </div>
+            
+            <button id="download-btn">Download STL (Binary)</button>
+        </div>
+        
+        <div id="resizer"></div>
+        <div id="right-pane"></div>
+    </div>
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- TrackballControls provides true quaternion-based virtual trackball rotation without gimbal lock -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TrackballControls.js"></script>
+
+    <script>
+        // --- UI & State Variables ---
+        let scene, camera, renderer, controls, cylinderMesh;
+        let imgDataArray = null;
+        let imgWidth = 0, imgHeight = 0;
+        const baseRadius = 15;
+        
+        const previewCanvas = document.getElementById('preview-canvas');
+        const ctx = previewCanvas.getContext('2d', { willReadFrequently: true });
+        
+        // --- Initialization ---
+        function init() {
+            initSplitPane();
+            drawInitialImage();
+            initThreeJS();
+            extractImageData();
+            bindEventListeners();
+            animate();
+        }
+
+        // Draw initial "Example" diagonal text
+        function drawInitialImage() {
+            const w = previewCanvas.width;
+            const h = previewCanvas.height;
+            
+            // White background
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            
+            ctx.save();
+            ctx.translate(w / 2, h / 2);
+            ctx.rotate(-Math.PI / 4); // Diagonal layout
+            
+            // Text
+            ctx.fillStyle = '#000000';
+            ctx.font = 'bold 90px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const text = "Example";
+            ctx.fillText(text, 0, 0);
+            
+            // Underline
+            const metrics = ctx.measureText(text);
+            const textWidth = metrics.width;
+            ctx.fillRect(-textWidth / 2, 45, textWidth, 8);
+            
+            ctx.restore();
+        }
+
+        // --- Three.js Setup ---
+        function initThreeJS() {
+            const container = document.getElementById('right-pane');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1a1a);
+            
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(0, 0, 150); // Moved camera back to show the entire cylinder
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Limit pixel ratio for performance
+            container.appendChild(renderer.domElement);
+            
+            // TrackballControls - Uses Quaternions for robust 3D rotation, avoiding gimbal lock
+            controls = new THREE.TrackballControls(camera, renderer.domElement);
+            controls.rotateSpeed = 4.0;
+            controls.zoomSpeed = 1.2;
+            controls.panSpeed = 0.8;
+            controls.dynamicDampingFactor = 0.15; // Smooth inertia
+            
+            // Lighting Setup
+            const ambientLight
+ = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+            
+            const mainLight = new THREE.DirectionalLight(0xffffff, 0.7);
+            mainLight.position.set(20, 30, 40);
+            scene.add(mainLight);
+            
+            const fillLight = new THREE.DirectionalLight(0xffeedd, 0.3);
+            fillLight.position.set(-20, -10, -20);
+            scene.add(fillLight);
+            
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('right-pane');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            controls.handleResize();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); // Update quaternion-based trackball
+            renderer.render(scene, camera);
+        }
+
+        // --- Image Processing & 3D Generation ---
+        function extractImageData() {
+            imgWidth = previewCanvas.width;
+            imgHeight = previewCanvas.height;
+            imgDataArray = ctx.getImageData(0, 0, imgWidth, imgHeight).data;
+            buildCylinderMesh();
+        }
+
+        function buildCylinderMesh() {
+            if (!imgDataArray) return;
+            
+            const alpha = parseFloat(document.getElementById('alpha-slider').value);
+            const resPct = parseFloat(document.getElementById('res-slider').value) / 100.0;
+            
+            // Establish mesh grid limits based on resolution slider
+            const maxVerticesDim = 512; 
+            const aspect = imgHeight / imgWidth;
+            let cols, rows;
+            
+            if (imgWidth >= imgHeight) {
+                cols = Math.floor(maxVerticesDim * resPct);
+                rows = Math.floor(cols * aspect);
+            } else {
+                rows = Math.floor(maxVerticesDim * resPct);
+                cols = Math.floor(rows / aspect);
+            }
+            
+            // Minimum bounds to form a cylinder
+            cols = Math.max(16, cols);
+            rows = Math.max(16, rows);
+            
+            const H_world = 2 * Math.PI * baseRadius * aspect; 
+            
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const indices = [];
+            
+            // 1. Generate Vertices for the Cylinder Body
+            for (let y = 0; y <= rows; y++) {
+                const v = y / rows; // vertical normalized coordinate (0 to 1)
+                const vy = (0.5 - v) * H_world; // Y-axis represents cylinder height
+                
+                for (let x = 0; x <= cols; x++) {
+                    const u = x / cols; // horizontal normalized coordinate (0 to 1)
+                    // REVERSE IMAGE: We invert `u` so it acts as an impression roller (mirrored)
+                    const actual_u = 1.0 - u; 
+                    
+                    // Nearest-neighbor sampling of the 2D image data
+                    const px = Math.min(imgWidth - 1, Math.floor(actual_u * imgWidth));
+                    const py = Math.min(imgHeight - 1, Math.floor(v * imgHeight));
+                    const idx = (py * imgWidth + px) * 4;
+                    
+                    const r = imgDataArray[idx];
+                    const g = imgDataArray[idx+1];
+                    const b = imgDataArray[idx+2];
+                    
+                    // Convert RGB to grayscale (perceived brightness)
+                    const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+                    
+                    // We map darker areas to raise out of the cylinder
+                    const displacement = alpha * (1.0 - brightness);
+                    const radius = baseRadius + displacement;
+                    
+                    const theta = u * 2 * Math.PI;
+                    const vx = radius * Math.cos(theta);
+                    const vz = -radius * Math.sin(theta);
+                    
+                    vertices.push(vx, vy, vz);
+                }
+            }
+            
+            // 2. Generate Face Indices for Body (Include wrap-around row)
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x <= cols; x++) {
+                    const p1 = y * (cols + 1) + x;
+                    const p2 = y * (cols + 1) + (x === cols ? 0 : x + 1);
+                    const p3 = (y + 1) * (cols + 1) + x;
+                    const p4 = (y + 1) * (cols + 1) + (x === cols ? 0 : x + 1);
+                    
+                    // 2 triangles per grid square, ordered CCW to face outwards
+                    indices.push(p1, p3, p2);
+                    indices.push(p2, p3, p4);
+                }
+            }
+            
+            // 3. Add Solid End Caps (Top and Bottom) for 3D Printing Requirements
+            const topCenterIdx = vertices.length / 3;
+            vertices.push(0, H_world / 2, 0);
+            
+            const bottomCenterIdx = vertices.length / 3;
+            vertices.push(0, -H_world / 2, 0);
+            
+            // Top Cap faces
+            for (let x = 0; x <= cols; x++) {
+                const current = x;
+                const next = (x === cols) ? 0 : x + 1;
+                indices.push(topCenterIdx, next, current);
+            }
+            
+            // Bottom Cap faces
+            const baseIndex = rows * (cols + 1);
+            for (let x = 0; x <= cols; x++) {
+                const current = baseIndex + x;
+                const next = baseIndex + ((x === cols) ? 0 : x + 1);
+                indices.push(bottomCenterIdx, current, next);
+            }
+            
+            // 4. Construct Geometry and Compute Normals
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            
+            // 5. Update Mesh in Scene
+            if (cylinderMesh) {
+                scene.remove(cylinderMesh);
+                cylinderMesh.geometry.dispose();
+            }
+            
+            // Blue Plastic Material
+            const material = new THREE.MeshStandardMaterial({
+                color: 0x1166dd, // Blue
+                metalness: 0.1,
+                roughness: 0.4,
+                side: THREE.DoubleSide
+            });
+            
+            cylinderMesh = new THREE.Mesh(geometry, material);
+            scene.add(cylinderMesh);
+        }
+
+        // --- Event Listeners & UI Binding ---
+        function bindEventListeners() {
+            // Slider changes (Debounced to prevent freezing while dragging)
+            const alphaSlider = document.getElementById('alpha-slider');
+            const resSlider = document.getElementById('res-slider');
+            let debounceTimer;
+
+            alphaSlider.addEventListener('input', (e) => {
+                document.getElementById('alpha-val').textContent = parseFloat(e.target.value).toFixed(1);
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(buildCylinderMesh, 100);
+            });
+
+            resSlider.addEventListener('input', (e) => {
+                document.getElementById('res-val').textContent = e.target.value + '%';
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(buildCylinderMesh, 150);
+            });
+
+            // Image Upload Logic
+            const uploader = document.getElementById('image-upload');
+            uploader.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        previewCanvas.width = img.width;
+                        previewCanvas.height = img.height;
+                        ctx.drawImage(img, 0, 0);
+                        extractImageData();
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            // Download STL trigger
+            document.getElementById('download-btn').addEventListener('click', () => {
+                if (cylinderMesh) {
+                    exportBinarySTL(cylinderMesh.geometry, "impression_cylinder.stl");
+                }
+            });
+        }
+
+        // --- Split-Pane Resizer Logic ---
+        function initSplitPane() {
+            const resizer = document.getElementById('resizer');
+            const leftPane = document.getElementById('left-pane');
+            const containerDom = document.getElementById('main-container');
+            let isResizing = false;
+
+            const startResize = (e) => { 
+                isResizing = true; 
+                // Prevent iframe interaction bugs during dragging
+                document.body.style.pointerEvents = 'none';
+                resizer.style.pointerEvents = 'auto';
+            };
+            const endResize = () => { 
+                isResizing = false; 
+                document.body.style.pointerEvents = 'auto';
+            };
+            const resizeMove = (e) => {
+                if (!isResizing) return;
+                
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const rect = containerDom.getBoundingClientRect();
+                
+                if (window.innerWidth > 768) {
+                    // PC horizontal split
+                    let newWidth = clientX - rect.left;
+                    newWidth
+ = Math.max(220, Math.min(newWidth, window.innerWidth - 200));
+                    leftPane.style.width = newWidth + 'px';
+                } else {
+                    // Mobile vertical split
+                    let newHeight = clientY - rect.top;
+                    newHeight = Math.max(150, Math.min(newHeight, window.innerHeight - 150));
+                    leftPane.style.height = newHeight + 'px';
+                }
+                onWindowResize();
+            };
+
+            resizer.addEventListener('mousedown', startResize);
+            resizer.addEventListener('touchstart', startResize, {passive: true});
+            window.addEventListener('mousemove', resizeMove);
+            window.addEventListener('touchmove', resizeMove, {passive: true});
+            window.addEventListener('mouseup', endResize);
+            window.addEventListener('touchend', endResize);
+        }
+
+        // --- Binary STL Exporter Algorithm ---
+        function exportBinarySTL(geometry, filename) {
+            // Must un-index to easily iterate over individual triangles for STL creation
+            let geom = geometry;
+            if (geom.index) {
+                geom = geom.toNonIndexed();
+            }
+
+            const positions = geom.attributes.position.array;
+            const trianglesCount = positions.length / 9;
+
+            // 80 bytes header + 4 byte triangle count + 50 bytes per triangle
+            const buffer = new ArrayBuffer(84 + trianglesCount * 50);
+            const view = new DataView(buffer);
+
+            // Note: Header defaults to empty zeroes, which is perfectly valid
+
+            // Number of triangles (4 bytes, Little Endian)
+            view.setUint32(80, trianglesCount, true);
+
+            let offset = 84;
+            const vA = new THREE.Vector3();
+            const vB = new THREE.Vector3();
+            const vC = new THREE.Vector3();
+            const cb = new THREE.Vector3();
+            const ab = new THREE.Vector3();
+
+            for (let i = 0; i < trianglesCount; i++) {
+                const pIdx = i * 9;
+                
+                vA.fromArray(positions, pIdx);
+                vB.fromArray(positions, pIdx + 3);
+                vC.fromArray(positions, pIdx + 6);
+
+                // Compute exact Face Normal via Cross Product
+                cb.subVectors(vC, vA);
+                ab.subVectors(vB, vA);
+                cb.cross(ab).normalize();
+
+                // 1. Write Normal (12 bytes)
+                view.setFloat32(offset, cb.x, true); offset += 4;
+                view.setFloat32(offset, cb.y, true); offset += 4;
+                view.setFloat32(offset, cb.z, true); offset += 4;
+
+                // 2. Write Vertices (36 bytes)
+                view.setFloat32(offset, vA.x, true); offset += 4;
+                view.setFloat32(offset, vA.y, true); offset += 4;
+                view.setFloat32(offset, vA.z, true); offset += 4;
+
+                view.setFloat32(offset, vB.x, true); offset += 4;
+                view.setFloat32(offset, vB.y, true); offset += 4;
+                view.setFloat32(offset, vB.z, true); offset += 4;
+
+                view.setFloat32(offset, vC.x, true); offset += 4;
+                view.setFloat32(offset, vC.y, true); offset += 4;
+                view.setFloat32(offset, vC.z, true); offset += 4;
+
+                // 3. Write Attribute Byte Count (2 bytes)
+                view.setUint16(offset, 0, true); offset += 2;
+            }
+
+            // Trigger Download
+            const blob = new Blob([buffer], { type: 'application/octet-stream' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        }
+
+        // Bootstrap App
+        window.onload = init;
+
+    </script>
+</body>
+</html>
+

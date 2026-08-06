@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fractal Polyhedra</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #191970; /* Midnight Blue */
+            --panel-bg: #1a1a1a;
+            --accent: #ffeb3b;
+            --text: #ffffff;
+            --border: #333333;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+        }
+
+        #container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            flex-direction: row;
+        }
+
+        @media (max-width: 768px) {
+            #container {
+                flex-direction: column;
+            }
+        }
+
+        /* Sidebar Controls */
+        #controls {
+            width: 320px;
+            background: var(--panel-bg);
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 2px 0 15px rgba(0,0,0,0.5);
+            z-index: 100;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        @media (max-width: 768px) {
+            #controls {
+                width: 100%;
+                height: 45%;
+                padding: 15px;
+            }
+        }
+
+        /* Resizer bar */
+        #resizer {
+            width: 8px;
+            cursor: col-resize;
+            background: var(--border);
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #resizer:hover { background: #555; }
+        #resizer::after {
+            content: '||';
+            color: #888;
+            font-size: 10px;
+        }
+
+        @media (max-width: 768px) {
+            #resizer {
+                width: 100%;
+                height: 8px;
+                cursor: row-resize;
+            }
+            #resizer::after { content: '='; }
+        }
+
+        #display {
+            flex-grow: 1;
+            position: relative;
+            touch-action: none;
+            overflow: hidden;
+        }
+
+        h2 { margin-top: 0; font-size: 1.2rem; color: var(--accent); }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        label {
+            font-size: 0.85rem;
+            color: #bbb;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+            gap: 5px;
+        }
+
+        button {
+            background: #333;
+            color: white;
+            border: 1px solid #444;
+            padding: 8px 4px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+        }
+        button:hover { background: #444; }
+        button.active {
+            background: var(--accent);
+            color: #000;
+            border-color: var(--accent);
+            font-weight: bold;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .color-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        input[type="color"] {
+            border: none;
+            width: 40px;
+            height: 24px;
+            cursor: pointer;
+            background: none;
+        }
+
+        #downloadBtn {
+            width: 100%;
+            background: #2e7d32;
+            color: white;
+            font-weight: bold;
+            padding: 12px;
+            margin-top: auto;
+            border: none;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        #downloadBtn:hover { background: #388e3c; }
+
+        .hint {
+            font-size: 0.7rem;
+            color: #666;
+            font-style: italic;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <div id="controls">
+        <h2>Fractal Polyhedra</h2>
+        
+        <div class="control-group">
+            <label>Starting Solid</label>
+            <div class="btn-grid">
+                <button onclick="setShape('Tetrahedron')" id="btnTetrahedron">Tetra</button>
+                <button onclick="setShape('Cube')" id="btnCube" class="active">Cube</button>
+                <button onclick="setShape('Octahedron')" id="btnOctahedron">Octa</button>
+                <button onclick="setShape('Dodecahedron')" id="btnDodecahedron">Dodeca</button>
+                <button onclick="setShape('Icosahedron')" id="btnIcosahedron">Icosa</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Attachment Point</label>
+            <div class="btn-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+                <button onclick="setAttachment('vertex')" id="btnAttachVertex" class="active">Vertex</button>
+                <button onclick="setAttachment('edge')" id="btnAttachEdge">Edge Midpt</button>
+                <button onclick="setAttachment('face')" id="btnAttachFace">Face Center</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>Generations: <span id="genVal">1</span></label>
+            <input type="range" id="genSlider" min="0" max="3" step="1" value="1">
+        </div>
+
+        <div class="control-group">
+            <label>Scale Ratio: <span id="scaleVal">0.25</span></label>
+            <input type="range" id="scaleSlider" min="0.1" max="1.0" step="0.05" value="0.25">
+        </div>
+
+        <div class="control-group">
+            <div class="color-row">
+                <label>Solid Color</label>
+                <input type="color" id="solidColor" value="#ffff00">
+            </div>
+            <div class="color-row">
+                <label>Background</label>
+                <input type="color" id="bgColor" value="#191970">
+            </div>
+        </div>
+
+        <button id="downloadBtn">DOWNLOAD STL</button>
+        <p class="hint">Rotate: Drag | Zoom: Scroll/Pinch</p>
+    </div>
+
+    <div id="resizer"></div>
+    <div id="display"></div>
+</div>
+
+<script>
+/**
+ * GLOBALS & THREE.JS SETUP
+ */
+let scene, camera, renderer, fractalGroup;
+let currentShape = 'Cube';
+let attachmentMode = 'vertex';
+let generations = 1;
+let scaleRatio = 0.25;
+const displayDiv = document.getElementById('display');
+
+// Trackball State
+let rotationQuaternion = new THREE.Quaternion();
+let isDragging = false;
+let previousMouse = { x: 0, y: 0 };
+let targetZoom = 5;
+
+function init() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x191970); // Midnight Blue
+
+    camera = new THREE.PerspectiveCamera(50, displayDiv.clientWidth / displayDiv.clientHeight, 0.1, 1000);
+    camera.position.z = 5;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(displayDiv.clientWidth, displayDiv.clientHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding; // Enables richer, more accurate colors
+    displayDiv.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+    scene.add(hemiLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight1.position.set(10, 20, 10);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xaaccff, 0.5);
+    dirLight2.position.set(-10, -10, -10);
+    scene.add(dirLight2);
+
+    fractalGroup = new THREE.Group();
+    scene.add(fractalGroup);
+
+    generateFractal();
+    setupInteraction();
+    animate();
+}
+
+/**
+ * GEOMETRY LOGIC
+ */
+function getPlatonicGeometry(type) {
+    let geo;
+    switch(type) {
+        case 'Tetrahedron': geo = new THREE.TetrahedronGeometry(1); break;
+        case 'Cube': geo = new THREE.BoxGeometry(1.2, 1.2, 1.2); break;
+        case 'Octahedron': geo = new THREE.OctahedronGeometry(1.1); break;
+        case 'Dodecahedron': geo = new THREE.DodecahedronGeometry(1); break;
+        case 'Icosahedron': geo = new THREE.IcosahedronGeometry(1); break;
+    }
+    // Convert to non-indexed so looping by 3 strictly yields valid triangles.
+    // This fixes BOTH the missing face centers AND corrupted STL exports.
+    return geo.toNonIndexed();
+}
+
+// Math Utility: Get uniquely positioned vertices from a geometry
+function getUniqueVertices(geometry) {
+    const positions = geometry.attributes.position;
+    const vertices = [];
+    const seen = new Set();
+    const precision = 4;
+
+    for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        const y = positions.getY(i);
+        const z = positions.getZ(i);
+        const key = `${x.toFixed(precision)},${y.toFixed(precision)},${z.toFixed(precision)}`;
+        
+        if (!seen.has(key)) {
+            vertices.push(new THREE.Vector3(x, y, z));
+            seen.add(key);
+        }
+    }
+    return vertices;
+}
+
+// Math Utility: Calculate midpoints of all regular edges
+function getEdgeMidpoints(geometry) {
+    const verts = getUniqueVertices(geometry);
+    let minD = Infinity;
+    
+    // Find the minimum distance (the edge length of the Platonic solid)
+    for (let i = 0; i < verts.length; i++) {
+        for (let j = i + 1; j < verts.length; j++) {
+   
+         const d = verts[i].distanceTo(verts[j]);
+            if (d < minD && d > 0.001) minD = d;
+        }
+    }
+    
+    const midpoints = [];
+    const seen = new Set();
+    
+    // Find all pairs forming an edge and average them
+    for (let i = 0; i < verts.length; i++) {
+        for (let j = i + 1; j < verts.length; j++) {
+            const d = verts[i].distanceTo(verts[j]);
+            if (Math.abs(d - minD) < 0.01) {
+                const mid = new THREE.Vector3().addVectors(verts[i], verts[j]).multiplyScalar(0.5);
+                const key = `${mid.x.toFixed(3)},${mid.y.toFixed(3)},${mid.z.toFixed(3)}`;
+                if (!seen.has(key)) {
+                    midpoints.push(mid);
+                    seen.add(key);
+                }
+            }
+        }
+    }
+    return midpoints;
+}
+
+// Math Utility: Find center points of faces using projection
+function getFaceCenters(geometry) {
+    const pos = geometry.attributes.position;
+    const centers = [];
+
+    for (let i = 0; i < pos.count; i += 3) {
+        const vA = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+        const vB = new THREE.Vector3(pos.getX(i+1), pos.getY(i+1), pos.getZ(i+1));
+        const vC = new THREE.Vector3(pos.getX(i+2), pos.getY(i+2), pos.getZ(i+2));
+
+        const cb = new THREE.Vector3().subVectors(vC, vB);
+        const ab = new THREE.Vector3().subVectors(vA, vB);
+        
+        // Ignore degenerate triangles
+        if (cb.lengthSq() < 0.0001 || ab.lengthSq() < 0.0001) continue;
+        
+        // Calculate the surface normal of this triangle
+        const normal = new THREE.Vector3().crossVectors(cb, ab).normalize();
+
+        // Ensure normal points outwards from the origin (crucial for correct projection)
+        if (normal.dot(vA) < 0) {
+            normal.negate();
+        }
+
+        // For origin-centered Platonic solids, the face center is simply the projection 
+        // of the origin onto the face's plane. Distance = normal • vA
+        const distanceToPlane = normal.dot(vA);
+        const center = normal.clone().multiplyScalar(distanceToPlane);
+
+        // Avoid adding duplicate centers for faces made of multiple triangles (e.g. Cube, Dodecahedron)
+        let isDuplicate = false;
+        for (let j = 0; j < centers.length; j++) {
+            if (centers[j].distanceTo(center) < 0.01) {
+                isDuplicate = true;
+                break;
+            }
+        }
+
+        if (!isDuplicate) {
+            centers.push(center);
+        }
+    }
+
+    return centers;
+}
+
+function generateFractal() {
+    fractalGroup.clear();
+    const colorHex = document.getElementById('solidColor').value;
+    const material = new THREE.MeshPhysicalMaterial({ 
+        color: colorHex,
+        metalness: 0.1,
+        roughness: 0.2,
+        clearcoat: 0.8,
+        clearcoatRoughness: 0.2,
+        flatShading: true // Gives a beautifully crisp, faceted appearance
+    });
+    
+    const baseGeo = getPlatonicGeometry(currentShape);
+    
+    // Create edge geometry and material for the black outlines
+    const edgeGeo = new THREE.EdgesGeometry(baseGeo);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000 });
+    
+    // Select attachment points based on mode
+    let attachmentPoints = [];
+    if (attachmentMode === 'vertex') {
+        attachmentPoints = getUniqueVertices(baseGeo);
+    } else if (attachmentMode === 'edge') {
+        attachmentPoints = getEdgeMidpoints(baseGeo);
+    } else if (attachmentMode === 'face') {
+        attachmentPoints = getFaceCenters(baseGeo);
+    }
+    
+    function createRecursively(pos, size, depth) {
+        const mesh = new THREE.Mesh(baseGeo, material);
+        mesh.position.copy(pos);
+        mesh.scale.set(size, size, size);
+        
+        // Add the black edge outlines to this specific mesh
+        const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+        mesh.add(edges);
+        
+        fractalGroup.add(mesh);
+
+        if (depth < generations) {
+            attachmentPoints.forEach(v => {
+                const offset = v.clone().multiplyScalar(size);
+                const newPos = pos.clone().add(offset);
+                createRecursively(newPos, size * scaleRatio, depth + 1);
+            });
+        }
+    }
+
+    createRecursively(new THREE.Vector3(0,0,0), 1, 0);
+}
+
+/**
+ * TRACKBALL & INTERACTION
+ */
+function setupInteraction() {
+    document.getElementById('genSlider').oninput = (e) => {
+        generations = parseInt(e.target.value);
+        document.getElementById('genVal').innerText = generations;
+        generateFractal();
+    };
+    document.getElementById('scaleSlider').oninput = (e) => {
+        scaleRatio = parseFloat(e.target.value);
+        document.getElementById('scaleVal').innerText = scaleRatio;
+        generateFractal();
+    };
+    document.getElementById('solidColor').oninput = generateFractal;
+    document.getElementById('bgColor').oninput = (e) => {
+        scene.background.set(e.target.value);
+        document.documentElement.style.setProperty('--bg-color', e.target.value);
+    };
+
+    const handleMove = (x, y) => {
+        if (!isDragging) return;
+        const dx = x - previousMouse.x;
+        const dy = y - previousMouse.y;
+
+        const qX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy * 0.01);
+        const qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx * 0.01);
+        
+        const deltaQuat = new THREE.Quaternion().multiplyQuaternions(qY, qX);
+        rotationQuaternion.premultiply(deltaQuat);
+        
+        previousMouse = { x, y };
+    };
+
+    displayDiv.addEventListener('mousedown', (e) => { 
+        isDragging = true; 
+        previousMouse = { x: e.clientX, y: e.clientY }; 
+    });
+    window.addEventListener('mouseup', () => isDragging = false);
+    window.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+
+    let initialPinchDist = 0;
+    displayDiv.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+            isDragging = true;
+            previousMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (e.touches.length === 2) {
+            initialPinchDist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX, 
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+        }
+    }, { passive: false });
+
+    displayDiv.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1) {
+            handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        } else if (e.touches.length === 2) {
+            const dist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX, 
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            const delta = (initialPinchDist - dist) * 0.02;
+            targetZoom = Math.max(1, Math.min(20, targetZoom + delta));
+            initialPinchDist = dist;
+        }
+    }, { passive: false });
+
+    displayDiv.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        targetZoom = Math.max(1, Math.min(20, targetZoom + e.deltaY * 0.005));
+    }, { passive: false });
+
+    const resizer = document.getElementById('resizer');
+    resizer.addEventListener('mousedown', (e) => {
+        const isHorizontal = window.innerWidth > 768;
+        const doDrag = (ev) => {
+            if (isHorizontal) {
+                const percent = (ev.clientX / window.innerWidth) * 100;
+                document.getElementById('controls').style.width = `${Math.max(10, Math.min(80, percent))}%`;
+            } else {
+                const percent = (ev.clientY / window.innerHeight) * 100;
+                document.getElementById('controls').style.height = `${Math.max(10, Math.min(80, percent))}%`;
+            }
+            onWindowResize();
+        };
+        const stopDrag = () => { window.removeEventListener('mousemove', doDrag); window.removeEventListener('mouseup', stopDrag); };
+        window.addEventListener('mousemove', doDrag);
+        window.addEventListener('mouseup', stopDrag);
+    });
+
+    window.addEventListener('resize', onWindowResize);
+}
+
+function onWindowResize() {
+    camera.aspect = displayDiv.clientWidth / displayDiv.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(displayDiv.clientWidth, displayDiv.clientHeight);
+}
+
+function setShape(type) {
+    currentShape = type;
+    document.querySelectorAll('#btnTetrahedron, #btnCube, #btnOctahedron, #btnDodecahedron, #btnIcosahedron').forEach(b => b.classList.remove('active'));
+    const activeBtn = document.getElementById('btn' + type);
+    if (activeBtn) activeBtn.classList.add('active');
+    generateFractal();
+}
+
+function setAttachment(type) {
+    attachmentMode = type;
+    document.querySelectorAll('#btnAttachVertex, #btnAttachEdge, #btnAttachFace').forEach(b => b.classList.remove('active'));
+    let btnId = type === 'vertex' ? 'btnAttachVertex' : (type === 'edge' ? 'btnAttachEdge' : 'btnAttachFace');
+    const activeBtn = document.getElementById(btnId);
+    if (activeBtn) activeBtn.classList.add('active');
+    generateFractal();
+}
+
+/**
+ * STL GENERATION
+ */
+document.getElementById('downloadBtn').onclick = function() {
+    const meshes = [];
+    fractalGroup.traverse(obj => { if (obj.isMesh) meshes.push(obj); });
+    
+    let stl = "solid fractal_polyhedron\n";
+    
+    meshes.forEach(mesh => {
+        const geo = mesh.geometry.clone();
+        mesh.updateMatrixWorld();
+        geo.applyMatrix4(mesh.matrixWorld);
+        
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i += 3) {
+            const vA = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+            const vB = new THREE.Vector3(pos.getX(i+1), pos.getY(i+1), pos.getZ(i+1));
+            const vC = new THREE.Vector3(pos.getX(i+2), pos.getY(i+2), pos.getZ(i+2));
+            
+     
+       const cb = new THREE.Vector3().subVectors(vC, vB);
+            const ab = new THREE.Vector3().subVectors(vA, vB);
+            const normal = new THREE.Vector3().crossVectors(cb, ab).normalize();
+
+            stl += `  facet normal ${normal.x} ${normal.y} ${normal.z}\n`;
+            stl += `    outer loop\n`;
+            stl += `      vertex ${vA.x} ${vA.y} ${vA.z}\n`;
+            stl += `      vertex ${vB.x} ${vB.y} ${vB.z}\n`;
+            stl += `      vertex ${vC.x} ${vC.y} ${vC.z}\n`;
+            stl += `    endloop\n`;
+            stl += `  endfacet\n`;
+        }
+    });
+    
+    stl += "endsolid fractal_polyhedron";
+    const blob = new Blob([stl], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fractal_${currentShape}_${attachmentMode}_gen${generations}.stl`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
+
+function animate() {
+    requestAnimationFrame(animate);
+    camera.position.z += (targetZoom - camera.position.z) * 0.1;
+    fractalGroup.quaternion.slerp(rotationQuaternion, 0.2);
+    renderer.render(scene, camera);
+}
+
+init();
+</script>
+</body>
+</html>

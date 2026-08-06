@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Goldberg Polyhedron Puzzle Designer</title>
+    <style>
+        :root {
+            --bg-dark: #1e1e1e;
+            --bg-panel: #2a2a2a;
+            --text-main: #f0f0f0;
+            --accent: #4da6ff;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+        #app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            flex-direction: row;
+        }
+        #sidebar {
+            flex: 0 0 320px;
+            background-color: var(--bg-panel);
+            box-sizing: border-box;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 10;
+        }
+        #resizer {
+            flex: 0 0 6px;
+            background-color: #444;
+            cursor: col-resize;
+            z-index: 20;
+            transition: background 0.2s;
+        }
+        #resizer:hover, #resizer:active {
+            background-color: var(--accent);
+        }
+        #main-view {
+            flex: 1 1 auto;
+            position: relative;
+            min-width: 0;
+            min-height: 0;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            outline: none;
+        }
+        h1 {
+            margin: 0 0 5px 0;
+            font-size: 1.25rem;
+            color: white;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            background: rgba(0,0,0,0.2);
+            padding: 8px 12px;
+            border-radius: 8px;
+        }
+        .control-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.95rem;
+            font-weight: 600;
+        }
+        input[type=range] {
+            width: 100%;
+            cursor: pointer;
+        }
+        .palette {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+        }
+        .swatch {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            box-sizing: border-box;
+            border: 3px solid transparent;
+            transition: transform 0.1s, border-color 0.1s;
+        }
+        .swatch.active {
+            border-color: white;
+            transform: scale(1.15);
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        .download-btn {
+            padding: 6px;
+            border: none;
+            border-radius: 6px;
+            color: white;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: pointer;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            transition: opacity 0.2s, transform 0.1s;
+        }
+        .download-btn:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+        .download-btn:active {
+            transform: translateY(1px);
+        }
+        #loading-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            z-index: 100;
+            pointer-events: none;
+            display: none;
+        }
+        .help-text {
+            font-size: 0.8rem;
+            color: #aaa;
+            line-height: 1.2;
+            margin-top: -8px;
+        }
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 768px) {
+            #app-container {
+                flex-direction: column;
+            }
+            #sidebar {
+                flex: 0 0 45%;
+                max-height: 50vh;
+                padding: 15px;
+            }
+            #resizer {
+                cursor: row-resize;
+                width: 100%;
+                height: 6px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="sidebar">
+        <h1>Goldberg Puzzle</h1>
+        <div class="help-text">Drag to rotate, scroll/pinch to zoom. Click blocks to paint them.</div>
+        
+        <div class="control-group">
+            <div class="control-header">
+                <span>Subdivisions (n)</span>
+                <span id="n_val">3</span>
+            </div>
+            <input type="range" id="n_slider" min="1" max="10" value="3">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <span>Extrusion Thickness</span>
+                <span id="thick_val">0.05</span>
+            </div>
+            <input type="range" id="thick_slider" min="0.05" max="0.5" step="0.01" value="0.05">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <span>Face Opening</span>
+                <span id="open_val">50%</span>
+            </div>
+            <input type="range" id="open_slider" min="10" max="90" step="1" value="50">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <span>Paint Color</span>
+            </div>
+            <div class="palette" id="palette-container">
+                <!-- Swatches generated by JS -->
+            </div>
+        </div>
+
+        <div class="control-group" id="download-group">
+            <div class="control-header" style="margin-bottom: 2px;">
+                <span>Download Puzzle Pieces (STL)</span>
+            </div>
+            <div class="btn-grid" id="download-btns">
+                <!-- Download buttons generated by JS -->
+            </div>
+        </div>
+    </div>
+    
+    <div id="resizer"></div>
+    
+    <div id="main-view">
+        <div id="loading-overlay">Generating Geometry...</div>
+        <canvas id="canvas"></canvas>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+    // --- Configuration & State ---
+    const PALETTE = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#AF52DE'];
+    let activeColorIndex = 0;
+    
+    let params = {
+        n: 3,
+        thickness: 0.05,
+        opening: 0.5 
+    };
+
+    let gFaces = []; 
+    let faceColors = []; 
+    let blockMeshes = [];
+
+    // --- Three.js Setup ---
+    const canvas = document.getElementById('canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a1a);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    camera.position.z = 6;
+
+    const rotationGroup = new THREE.Group();
+    scene.add(rotationGroup);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.5);
+    dirLight1.position.set(10, 10, 10);
+    scene.add(dirLight1);
+    const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.3);
+    dirLight2.position.set(-10, -10, 10);
+    scene.add(dirLight2);
+
+    // Materials
+    const materials = PALETTE.map(hex => new THREE.MeshStandardMaterial({
+        color: hex,
+        roughness: 0.4,
+        metalness: 0.1,
+        side: THREE.DoubleSide
+    }));
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x000000 });
+
+    // --- Core Math: Goldberg Polyhedron Generation ---
+    function buildTopology(n) {
+        // 1. Base Icosahedron Vertices
+        const t = (1 + Math.sqrt(5)) / 2;
+        let baseVerts = [
+            [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+            [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+            [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+        ].map(v => new THREE.Vector3(v[0], v[1], v[2]).normalize());
+
+        const baseFaces = [
+            [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+            [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+            [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+            [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+        ];
+
+        // 2. Geodesic Subdivision (n, 0)
+        let vertices = [];
+        let vMap = new Map();
+        function getV(p) {
+            let key = `${p.x.toFixed(6)},${p.y.toFixed(6)},${p.z.toFixed(6)}`;
+            if(vMap.has(key)) return vMap.get(key);
+            let idx = vertices.length;
+            vertices.push(p.clone().normalize());
+            vMap.set(key, idx);
+            return idx;
+        }
+
+        let triangles = [];
+        for(let face of baseFaces) {
+            let v0 = baseVerts[face[0]], v1 = baseVerts[face[1]], v2 = baseVerts[face[2]];
+            let getP = (i, j, k) => {
+                return new THREE.Vector3()
+                    .addScaledVector(v0, i/n)
+                    .addScaledVector(v1, j/n)
+                    .addScaledVector(v2, k/n);
+            };
+
+            for(let i=0; i<n; i++) {
+                for(let j=0; j<n-i; j++) {
+                    let k = n - i - j;
+                    let pA = getP(i, j, k);
+                    let pB = getP(i+1, j, k-1);
+                    let pC = getP(i, j+1, k-1);
+                    triangles.push([getV(pA), getV(pB),
+ getV(pC)]);
+
+                    if(j > 0) {
+                        let pD = getP(i+1, j-1, k);
+                        triangles.push([getV(pA), getV(pD), getV(pB)]);
+                    }
+                }
+            }
+        }
+
+        // 3. Dual Polyhedron (Goldberg)
+        let vToTris = Array.from({length: vertices.length}, () => []);
+        triangles.forEach((tri, tIdx) => tri.forEach(v => vToTris[v].push(tIdx)));
+
+        let dualVerts = triangles.map(tri => {
+            return new THREE.Vector3().add(vertices[tri[0]]).add(vertices[tri[1]]).add(vertices[tri[2]]).normalize();
+        });
+
+        gFaces = [];
+        for(let v=0; v<vertices.length; v++) {
+            let normal = vertices[v];
+            let adjTris = vToTris[v];
+
+            // Sort adjacent triangles to form a simple polygon
+            let orderedTris = [adjTris[0]];
+            let remaining = adjTris.slice(1);
+            
+            while(remaining.length > 0) {
+                let lastTri = triangles[orderedTris[orderedTris.length - 1]];
+                let foundIdx = -1;
+                for(let i=0; i<remaining.length; i++) {
+                    let rTri = triangles[remaining[i]];
+                    let shared = rTri.filter(vx => lastTri.includes(vx));
+                    if(shared.length === 2 && shared.includes(v)) {
+                        foundIdx = i; break;
+                    }
+                }
+                if(foundIdx !== -1) {
+                    orderedTris.push(remaining[foundIdx]);
+                    remaining.splice(foundIdx, 1);
+                } else {
+                    orderedTris.push(remaining.shift());
+                }
+            }
+
+            // Ensure CCW orientation
+            let c0 = dualVerts[orderedTris[0]];
+            let c1 = dualVerts[orderedTris[1]];
+            let cross = new THREE.Vector3().subVectors(c1, c0).cross(new THREE.Vector3().subVectors(normal, c0));
+            if (cross.dot(normal) < 0) {
+                orderedTris.reverse();
+            }
+
+            let corners = orderedTris.map(tIdx => dualVerts[tIdx]);
+            let neighbors = [];
+            
+            for(let j=0; j<orderedTris.length; j++) {
+                let tA = triangles[orderedTris[j]];
+                let tB = triangles[orderedTris[(j+1)%orderedTris.length]];
+                let shared = tA.filter(vx => tB.includes(vx));
+                let neighbor_v = shared.find(vx => vx !== v);
+                neighbors.push(neighbor_v);
+            }
+
+            gFaces.push({ center: normal, corners: corners, neighbors: neighbors });
+        }
+
+        // 4. Set Initial Colors (All Blue)
+        faceColors = new Array(gFaces.length).fill(4); // Index 4 is '#007AFF' (Blue)
+    }
+
+    // --- Geometry Generation ---
+    function buildBlockGeometry(faceIndex) {
+        let face = gFaces[faceIndex];
+        let color = faceColors[faceIndex];
+        let t = params.thickness;
+        let o = params.opening;
+        let c = face.center;
+        let N = face.corners.length;
+
+        let positions = [];
+        let normals = [];
+
+        function addQuad(p1, p2, p3, p4) {
+            positions.push(...p1, ...p2, ...p3);
+            positions.push(...p1, ...p3, ...p4);
+            let v1 = new THREE.Vector3().fromArray(p1);
+            let v2 = new THREE.Vector3().fromArray(p2);
+            let v3 = new THREE.Vector3().fromArray(p3);
+            let nVec = new THREE.Vector3().subVectors(v2, v1).cross(new THREE.Vector3().subVectors(v3, v1)).normalize();
+            normals.push(nVec.x, nVec.y, nVec.z, nVec.x, nVec.y, nVec.z, nVec.x, nVec.y, nVec.z);
+            normals.push(nVec.x, nVec.y, nVec.z, nVec.x, nVec.y, nVec.z, nVec.x, nVec.y, nVec.z);
+        }
+
+        for(let j=0; j<N; j++) {
+            let jNext = (j+1)%N;
+            let cj = face.corners[j];
+            let cjNext = face.corners[jNext];
+
+            let pOut1 = cj.clone().multiplyScalar(1 + t).toArray();
+            let pOut2 = cjNext.clone().multiplyScalar(1 + t).toArray();
+            let pIn1 = cj.clone().multiplyScalar(1).toArray();
+            let pIn2 = cjNext.clone().multiplyScalar(1).toArray();
+
+            let h1 = new THREE.Vector3().lerpVectors(c, cj, o).normalize();
+            let h2 = new THREE.Vector3().lerpVectors(c, cjNext, o).normalize();
+
+            let hOut1 = h1.clone().multiplyScalar(1 + t).toArray();
+            let hOut2 = h2.clone().multiplyScalar(1 + t).toArray();
+            let hIn1 = h1.clone().multiplyScalar(1).toArray();
+            let hIn2 = h2.clone().multiplyScalar(1).toArray();
+
+            // Top, Bottom, Inner surfaces
+            addQuad(pOut1, pOut2, hOut2, hOut1); // Top
+            addQuad(pIn2, pIn1, hIn1, hIn2);     // Bottom
+            addQuad(hOut1, hOut2, hIn2, hIn1);   // Inner hole wall
+
+            // Outer interface wall: Only if neighbor is a different color
+            if(faceColors[face.neighbors[j]] !== color) {
+                addQuad(pIn1, pIn2, pOut2, pOut1);
+            }
+        }
+
+        let geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        return geom;
+    }
+
+    function getFaceOuterPoints(faceIndex) {
+        let face = gFaces[faceIndex];
+        let t = params.thickness;
+        // Push slightly outward to avoid z-fighting with the top face surface
+        return face.corners.map(c => c.clone().multiplyScalar((1 + t) * 1.002));
+    }
+
+    function rebuildAllMeshes() {
+        // Clear old
+        blockMeshes.forEach(m => {
+            m.geometry.dispose();
+            m.children.forEach(c => {
+                if(c.geometry) c.geometry.dispose();
+            });
+            rotationGroup.remove(m);
+        });
+        blockMeshes = [];
+
+        for(let i=0; i<gFaces.length; i++) {
+            let mesh = new THREE.Mesh(buildBlockGeometry(i), materials[faceColors[i]]);
+            mesh.userData.faceIndex = i;
+            
+            let edgeGeom = new THREE.BufferGeometry().setFromPoints(getFaceOuterPoints(i));
+            let edgeMesh = new THREE.LineLoop(edgeGeom, edgeMaterial);
+            edgeMesh.userData.isEdge = true;
+            mesh.add(edgeMesh);
+            
+            rotationGroup.add(mesh);
+            blockMeshes.push(mesh);
+        }
+    }
+
+    function updateSpecificMeshes(indices) {
+        indices.forEach(idx => {
+            if(blockMeshes[idx]) {
+                let mesh = blockMeshes[idx];
+                mesh.geometry.dispose();
+                mesh.geometry = buildBlockGeometry(idx);
+                mesh.material = materials[faceColors[idx]];
+                
+                let edgeMesh = mesh.children.find(c => c.userData.isEdge);
+                if(edgeMesh) {
+                    edgeMesh.geometry.dispose();
+                    edgeMesh.geometry = new THREE.BufferGeometry().setFromPoints(getFaceOuterPoints(idx));
+                }
+            }
+        });
+    }
+
+    // --- STL Export ---
+    function exportSTL(colorIndex) {
+        let stl = `solid puzzle_color_${colorIndex}\n`;
+        
+        for(let i=0; i<gFaces.length; i++) {
+            if(faceColors[i] === colorIndex) {
+                let geom = blockMeshes[i].geometry;
+                let pos = geom.attributes.position.array;
+                let norm = geom.attributes.normal.array;
+                
+                for(let j=0; j<pos.length; j+=9) {
+                    let nx = norm[j], ny = norm[j+1], nz = norm[j+2];
+                    stl += `  facet normal ${nx.toExponential(6)} ${ny.toExponential(6)} ${nz.toExponential(6)}\n`;
+                    stl += `    outer loop\n`;
+                    stl += `      vertex ${pos[j].toExponential(6)} ${pos[j+1].toExponential(6)} ${pos[j+2].toExponential(6)}\n`;
+                    stl += `      vertex ${pos[j+3].toExponential(6)} ${pos[j+4].toExponential(6)} ${pos[j+5].toExponential(6)}\n`;
+                    stl += `      vertex ${pos[j+6].toExponential(6)} ${pos[j+7].toExponential(6)} ${pos[j+8].toExponential(6)}\n`;
+                    stl += `    endloop\n`;
+                    stl += `  endfacet\n`;
+                }
+            }
+        }
+        stl += `endsolid puzzle_color_${colorIndex}\n`;
+
+        let blob = new Blob([stl], {type: 'text/plain'});
+        let url = URL.createObjectURL(blob);
+        let a = document.createElement('a');
+        a.href = url;
+        a.download = `Goldberg_Piece_Color_${colorIndex + 1}.stl`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // --- UI & Controls Setup ---
+    function initUI() {
+        const palContainer = document.getElementById('palette-container');
+        const dlContainer = document.getElementById('download-btns');
+        
+        PALETTE.forEach((color, i) => {
+            // Palette Swatch
+            let swatch = document.createElement('div');
+            swatch.className = 'swatch' + (i === activeColorIndex ? ' active' : '');
+            swatch.style.backgroundColor = color;
+            swatch.onclick = () => {
+                activeColorIndex = i;
+                document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+                swatch.classList.add('active');
+            };
+            palContainer.appendChild(swatch);
+
+            // Download Button
+            let btn = document.createElement('button');
+            btn.className = 'download-btn';
+            btn.style.backgroundColor = color;
+            btn.innerText = `Download Part ${i+1}`;
+            btn.onclick = () => exportSTL(i);
+            dlContainer.appendChild(btn);
+        });
+
+        // Sliders
+        const sliderN = document.getElementById('n_slider');
+        const sliderT = document.getElementById('thick_slider');
+        const sliderO = document.getElementById('open_slider');
+
+        sliderN.addEventListener('change',
+ (e) => {
+            document.getElementById('loading-overlay').style.display = 'flex';
+            setTimeout(() => {
+                params.n = parseInt(e.target.value);
+                document.getElementById('n_val').innerText = params.n;
+                buildTopology(params.n);
+                rebuildAllMeshes();
+                document.getElementById('loading-overlay').style.display = 'none';
+            }, 50);
+        });
+
+        sliderN.addEventListener('input', (e) => {
+            document.getElementById('n_val').innerText = e.target.value;
+        });
+
+        sliderT.addEventListener('input', (e) => {
+            params.thickness = parseFloat(e.target.value);
+            document.getElementById('thick_val').innerText = params.thickness.toFixed(2);
+            updateSpecificMeshes(gFaces.map((_, i) => i)); 
+        });
+
+        sliderO.addEventListener('input', (e) => {
+            params.opening = parseFloat(e.target.value) / 100.0;
+            document.getElementById('open_val').innerText = e.target.value + '%';
+            updateSpecificMeshes(gFaces.map((_, i) => i));
+        });
+
+        // Split pane resizer
+        const resizer = document.getElementById('resizer');
+        const sidebar = document.getElementById('sidebar');
+        let isResizing = false;
+
+        resizer.addEventListener('pointerdown', (e) => {
+            isResizing = true;
+            resizer.setPointerCapture(e.pointerId);
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!isResizing) return;
+            if (window.innerWidth > 768) {
+                sidebar.style.flexBasis = `${Math.max(200, Math.min(e.clientX, window.innerWidth - 200))}px`;
+            } else {
+                sidebar.style.flexBasis = `${Math.max(100, Math.min(e.clientY, window.innerHeight - 100))}px`;
+            }
+            onWindowResize();
+        });
+        window.addEventListener('pointerup', () => { isResizing = false; });
+    }
+
+    // --- Interaction (Arcball & Painting) ---
+    const raycaster = new THREE.Raycaster();
+    let isDragging = false;
+    let clickStartPos = {x: 0, y: 0};
+    let previousMousePos = {x: 0, y: 0};
+
+    function getSphereCoords(clientX, clientY) {
+        let rect = canvas.getBoundingClientRect();
+        let nx = (clientX - rect.left) / rect.width * 2 - 1;
+        let ny = -(clientY - rect.top) / rect.height * 2 + 1;
+        let r2 = nx*nx + ny*ny;
+        if(r2 <= 1) return new THREE.Vector3(nx, ny, Math.sqrt(1 - r2));
+        let r = Math.sqrt(r2);
+        return new THREE.Vector3(nx/r, ny/r, 0);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        clickStartPos = {x: e.clientX, y: e.clientY};
+        previousMousePos = {x: e.clientX, y: e.clientY};
+        canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+        if(!isDragging) return;
+        let v1 = getSphereCoords(previousMousePos.x, previousMousePos.y);
+        let v2 = getSphereCoords(e.clientX, e.clientY);
+        
+        let axis = new THREE.Vector3().crossVectors(v1, v2).normalize();
+        let angle = v1.angleTo(v2) * 2.5; 
+        
+        if(angle > 0.001) {
+            let q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+            rotationGroup.quaternion.premultiply(q);
+        }
+        previousMousePos = {x: e.clientX, y: e.clientY};
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+        isDragging = false;
+        canvas.releasePointerCapture(e.pointerId);
+        
+        // Detect click vs drag
+        if(Math.hypot(e.clientX - clickStartPos.x, e.clientY - clickStartPos.y) < 5) {
+            let rect = canvas.getBoundingClientRect();
+            let mouse = new THREE.Vector2(
+                ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            raycaster.setFromCamera(mouse, camera);
+            let intersects = raycaster.intersectObjects(rotationGroup.children);
+            if(intersects.length > 0) {
+                let faceIndex = intersects[0].object.userData.faceIndex;
+                if(faceColors[faceIndex] !== activeColorIndex) {
+                    faceColors[faceIndex] = activeColorIndex;
+                    // Update this face and its neighbors to fix outer walls dynamically
+                    updateSpecificMeshes([faceIndex, ...gFaces[faceIndex].neighbors]);
+                }
+            }
+        }
+    });
+
+    // Zoom Handling
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camera.position.z += e.deltaY * 0.01;
+        camera.position.z = Math.max(2.5, Math.min(camera.position.z, 20));
+    }, {passive: false});
+
+    let initialPinchDist = null;
+    let initialZ = 0;
+    canvas.addEventListener('touchstart', (e) => {
+        if(e.touches.length === 2) {
+            initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            initialZ = camera.position.z;
+        }
+    }, {passive: false});
+    
+    canvas.addEventListener('touchmove', (e) => {
+        if(e.touches.length === 2) {
+            e.preventDefault();
+            let dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            if(initialPinchDist > 0) {
+                let scale = initialPinchDist / dist;
+                camera.position.z = Math.max(2.5, Math.min(initialZ * scale, 20));
+            }
+        }
+    }, {passive: false});
+
+    // --- Core Loop ---
+    function onWindowResize() {
+        const view = document.getElementById('main-view');
+        camera.aspect = view.clientWidth / view.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(view.clientWidth, view.clientHeight);
+    }
+    window.addEventListener('resize', onWindowResize);
+
+    function animate() {
+        requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+    }
+
+    // Initialize
+    initUI();
+    buildTopology(params.n);
+    rebuildAllMeshes();
+    onWindowResize();
+    animate();
+
+</script>
+</body>
+</html>
+
