@@ -7,11 +7,10 @@ import { useViewport } from './app/useViewport'
 const activeId = ref('twisted-torus'), active = computed(() => generatorById(activeId.value))
 const values = ref<Record<string,number|string>>(defaults(active.value)), product = ref<Mesh | null>(null), viewport = ref<HTMLElement | null>(null), wireframe = ref(false), error = ref('')
 const uploadedImage = ref<HTMLImageElement | null>(null), uploadName = ref('Example pattern')
-const schemes={Lagoon:['oklch(84% 0.12 174)','oklch(58% 0.18 245)'],Ember:['oklch(82% 0.16 78)','oklch(52% 0.24 24)'],Ultraviolet:['oklch(82% 0.12 305)','oklch(48% 0.24 275)'],Forest:['oklch(86% 0.13 135)','oklch(44% 0.13 165)'],Monochrome:['oklch(92% 0.01 250)','oklch(35% 0.02 250)']} as const
-const scheme=ref<keyof typeof schemes>('Lagoon'),paintMode=ref<'flat'|'gradient'>('flat'),colourStart=ref<string>(schemes.Lagoon[0]),colourEnd=ref<string>(schemes.Lagoon[1]),activeColour=ref(0),pieceColours=ref<number[]>([]),paintMessage=ref('Choose a swatch, then click a tile')
-const palette=computed(()=>{try{return oklchPalette(colourStart.value,colourEnd.value,6)}catch{return oklchPalette(schemes.Lagoon[0],schemes.Lagoon[1],6)}})
+const schemes={Ember:['oklch(82% 0.16 78)','oklch(52% 0.24 24)'],'Acid Plum':['oklch(88% 0.22 125)','oklch(42% 0.28 315)'],'Cobalt Citrus':['oklch(88% 0.19 98)','oklch(40% 0.27 255)'],'Jade Fuchsia':['oklch(80% 0.20 165)','oklch(45% 0.29 350)'],'Solar Abyss':['oklch(92% 0.18 100)','oklch(30% 0.20 285)'],'Coral Depths':['oklch(78% 0.22 35)','oklch(36% 0.17 215)']} as const
+const scheme=ref<keyof typeof schemes>('Ember'),paintMode=ref<'flat'|'gradient'>('gradient'),activeColour=ref(0),pieceColours=ref<number[]>([]),paintMessage=ref('Choose a swatch, then click a tile')
+const palette=computed(()=>oklchPalette(schemes[scheme.value][0],schemes[scheme.value][1],6))
 const appearance=computed(()=>({mode:paintMode.value,colors:palette.value}))
-const appearanceError=computed(()=>{try{oklchPalette(colourStart.value,colourEnd.value,2);return''}catch(cause){return cause instanceof Error?cause.message:'Invalid OKLCH colours'}})
 const grouped = computed(() => Object.entries(generators.reduce<Record<string,Generator[]>>((all,g)=>((all[g.family]??=[]).push(g),all),{})))
 const info = computed(() => product.value ? metrics(product.value) : null)
 const drawings = computed(() => active.value.drawings?.(values.value) ?? [])
@@ -30,7 +29,6 @@ function downloadPuzzlePart(colour:number){if(!product.value?.groups)return;cons
 function reset() { values.value=defaults(active.value) }
 function randomise() { const result:Record<string,number|string>={};for(const p of active.value.parameters)result[p.key]=p.options?p.options[Math.floor(Math.random()*p.options.length)]:p.min===undefined?p.default:Number((Number(p.min)+(Number(p.max)-Number(p.min))*Math.random()).toFixed(Math.max(0,String(p.step??1).split('.')[1]?.length??0)));values.value=result }
 function upload(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;const url=URL.createObjectURL(file),image=new Image();image.onload=()=>{uploadedImage.value=image;uploadName.value=file.name;URL.revokeObjectURL(url);rebuild()};image.src=url}
-function applyScheme(){const selected=schemes[scheme.value];colourStart.value=selected[0];colourEnd.value=selected[1]}
 const { start }=useViewport(viewport,product,wireframe,pieceColours,appearance,paintPiece)
 onMounted(async()=>{rebuild();await nextTick();start()})
 </script>
@@ -40,7 +38,7 @@ onMounted(async()=>{rebuild();await nextTick();start()})
     <aside class="library" aria-label="Generator library">
       <div class="brand"><span>Hartelier</span><small>geometry studio</small></div>
       <nav v-for="[family, items] in grouped" :key="family"><h2>{{ family }}</h2><button v-for="generator in items" :key="generator.id" class="nav-item" :class="{ selected: activeId === generator.id }" @click="activeId = generator.id">{{ generator.title }}</button></nav>
-      <footer>10 original visualisers<br>+ field laboratory</footer>
+      <footer>inspired by <a href="https://georgehart.com/vibecode" target="_blank" rel="noreferrer">georgehart.com/vibecode</a></footer>
     </aside>
     <section class="workspace">
       <header><div><p class="eyebrow">{{ active.family }}</p><h1>{{ active.title }}</h1><p class="description">{{ active.description }}</p></div><div class="actions"><button class="quiet" @click="wireframe=!wireframe">{{ wireframe ? 'Solid view' : 'Wireframe' }}</button><button class="quiet" @click="randomise">Randomise</button><button v-if="active.stl !== false" class="export" @click="download">Export STL</button></div></header>
@@ -50,7 +48,7 @@ onMounted(async()=>{rebuild();await nextTick();start()})
       </section>
     </section>
     <aside class="inspector"><div class="inspector-scroll"><div class="panel-title"><div><p class="eyebrow">Parameters</p><h2>Shape controls</h2></div><button class="reset" @click="reset">Reset</button></div>
-      <section class="appearance"><p class="section-label">Appearance</p><div class="compact-controls"><label>Scheme<select v-model="scheme" @change="applyScheme"><option v-for="(_,name) in schemes" :key="name">{{ name }}</option></select></label><label>Paint<select v-model="paintMode"><option value="flat">Flat</option><option value="gradient">Gradient</option></select></label></div><label class="colour-field">Start <input v-model="colourStart" aria-label="Start OKLCH colour" spellcheck="false"></label><label class="colour-field">End <input v-model="colourEnd" aria-label="End OKLCH colour" spellcheck="false"></label><p v-if="appearanceError" class="appearance-error">{{ appearanceError }}</p><div class="scheme-strip"><i v-for="colour in palette" :key="colour" :style="{background:colour}"></i></div></section>
+      <section class="appearance"><p class="section-label">Appearance</p><div class="compact-controls"><label>Scheme<select v-model="scheme"><option v-for="(_,name) in schemes" :key="name">{{ name }}</option></select></label><label>Paint<select v-model="paintMode"><option value="flat">Flat</option><option value="gradient">Gradient</option></select></label></div><div class="scheme-strip"><i v-for="colour in palette" :key="colour" :style="{background:colour}"></i></div></section>
       <label v-if="active.id === 'cylinder-relief'" class="control upload"><span>Pattern image <strong class="value">{{ uploadName }}</strong></span><input type="file" accept="image/png,image/jpeg,image/webp" @change="upload"></label>
       <label v-for="parameter in active.parameters" :key="parameter.key" class="control"><span>{{ parameter.label }} <strong class="value">{{ values[parameter.key] }}</strong></span><select v-if="parameter.options" v-model="values[parameter.key]"><option v-for="option in parameter.options" :key="option">{{ option }}</option></select><input v-else-if="parameter.min === undefined" v-model="values[parameter.key]" type="text"><input v-else v-model.number="values[parameter.key]" :min="parameter.min" :max="parameter.max" :step="parameter.step" type="range"></label>
       <div v-if="active.id === 'goldberg-puzzle'" class="puzzle-tools"><p>Paint colour</p><div class="palette"><button v-for="(colour,index) in palette" :key="colour" :aria-label="`Paint colour ${index+1}`" :class="{selected:activeColour===index}" :style="{background:colour}" @click="activeColour=index"></button></div><p class="paint-help" aria-live="polite">{{ paintMessage }}</p><button class="paint-all" @click="paintAll">Paint all</button><div class="part-downloads"><button v-for="(_,index) in palette" :key="index" @click="downloadPuzzlePart(index)">Part {{ index+1 }} STL</button></div></div>

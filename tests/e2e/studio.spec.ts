@@ -23,7 +23,7 @@ test('specialized image, volume, SVG and STL flows work',async({page})=>{
 })
 
 test('OKLCH appearance, gradient paint, puzzle painting and parts catalog are live',async({page})=>{
-  await page.goto('/');await page.getByLabel('Paint').selectOption('gradient');await page.getByLabel('Scheme').selectOption('Ember');await expect(page.getByLabel('Start OKLCH colour')).toHaveValue('oklch(82% 0.16 78)')
+  await page.goto('/');await expect(page.getByLabel('Paint')).toHaveValue('gradient');await expect(page.getByLabel('Scheme')).toHaveValue('Ember');await page.getByLabel('Scheme').selectOption('Acid Plum')
   await page.getByRole('button',{name:'Goldberg Puzzle',exact:true}).click();const canvas=page.locator('canvas'),before=await canvas.screenshot();await page.getByRole('button',{name:'Paint colour 1'}).click();await page.getByRole('button',{name:'Paint all'}).click();await expect(page.getByText('Painted all tiles with colour 1')).toBeVisible();await page.waitForTimeout(100);const after=await canvas.screenshot();expect(before.equals(after)).toBe(false)
   const parts=page.getByLabel('Required build parts');await parts.scrollIntoViewIfNeeded();await expect(parts).toContainText('Pentagonal ring');await expect(parts).toContainText('Hexagonal ring');await expect(parts.locator('.part-wireframe')).toHaveCount(2);await expect(parts.locator('.part-wireframe').first()).toBeVisible()
 })
